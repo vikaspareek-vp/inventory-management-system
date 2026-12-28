@@ -1,150 +1,122 @@
-# 📦 Inventory Management System
+﻿# Inventory Management System
 
-A full-stack **Inventory Management System** built with the **MERN stack** for managing products, categories, suppliers, and inventory efficiently.
+Track stock, manage products and suppliers, and review inventory changes from a React dashboard. The Express API stores data in MongoDB and checks permissions for each role.
+
+## 🔑 Login Credentials
+
+Anyone can try this personal project. Choose a role below and sign in with the listed email and password. No registration is required.
+
+| Role | Gmail address | Password | What to try |
+| --- | --- | --- | --- |
+| Admin | `admin123@gmail.com` | `admin@123` | Manage accounts and delete products |
+| Manager | `manager@gmail.com` | `manager@123` | Add products, edit categories and manage suppliers |
+| User (Staff) | `staff@gmail.com` | `staff@123` | View products and update stock |
+
+These accounts are shared. Please leave the passwords unchanged and use sample data only.
 
 ## 🚀 Features
 
-* 🔐 JWT-based authentication
-* 👥 Admin, Manager and Staff roles
-* 📦 Product management
-* 🏷️ Category management
-* 🚚 Supplier management
-* 📊 Inventory management
-* 📈 Dashboard and reports
-* 👤 Profile management
-* 🔑 Change password
-* 🔒 Protected API routes
-* 📱 Responsive user interface
-* 📊 Inventory charts and statistics
-
-## 🛠️ Tech Stack
-
-### Frontend
-
-* React.js
-* Vite
-* Tailwind CSS
-* React Router DOM
-* Axios
-* Recharts
-* React Icons
-* React Hot Toast
-
-### Backend
-
-* Node.js
-* Express.js
-* MongoDB
-* Mongoose
-* JWT
-* bcryptjs
-* Express Validator
-* CORS
-* dotenv
+- **Dashboard and reports** show inventory statistics and charts.
+- **Product management** lets you organize products by category and maintain supplier details.
+- **Stock tracking** lets you update quantities and review movements in Inventory Logs.
+- **Role-based access** protects API routes with JWT authentication and separate permissions for Admin, Manager and Staff.
+- **User Management** lets Admins create accounts, reset passwords and review account activity.
+- **Profile settings** let users edit their details and change their passwords.
+- **Responsive layouts** adapt the interface to desktop and mobile screens.
 
 ## 🏗️ Project Structure
 
 ```text
-InventoryManagement/
-│
+inventory-management-system/
 ├── client/
 │   ├── src/
-│   │   ├── components/
-│   │   ├── contexts/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   └── App.jsx
-│   │
-│   ├── package.json
-│   └── vite.config.js
-│
+│   │   ├── components/    # Reusable UI elements
+│   │   ├── contexts/      # Shared React state
+│   │   ├── pages/         # Dashboard, products, reports and other screens
+│   │   ├── services/      # API client
+│   │   ├── utils/         # Frontend helpers
+│   │   ├── App.jsx        # Application routes
+│   │   └── main.jsx       # React entry point
+│   └── package.json
 ├── server/
 │   ├── src/
-│   │   ├── config/
-│   │   ├── controllers/
-│   │   ├── middleware/
-│   │   ├── models/
-│   │   ├── routes/
-│   │   ├── utils/
-│   │   └── server.js
-│   │
+│   │   ├── config/        # Database connection
+│   │   ├── controllers/   # Request handlers
+│   │   ├── middleware/    # Authentication and permission checks
+│   │   ├── models/        # Mongoose schemas
+│   │   ├── routes/        # API endpoints
+│   │   ├── utils/         # Backend helpers
+│   │   ├── bootstrap.js   # First Admin setup
+│   │   └── server.js      # Express entry point
 │   └── package.json
-│
 └── README.md
 ```
 
-## 🔄 Application Architecture
+## Run locally
 
-```text
-┌─────────────────────┐
-│   React + Vite      │
-│    Frontend         │
-└──────────┬──────────┘
-           │
-         Axios
-           │
-           ▼
-┌─────────────────────┐
-│   Express.js API    │
-│      Backend        │
-└──────────┬──────────┘
-           │
-        Mongoose
-           │
-           ▼
-┌─────────────────────┐
-│      MongoDB        │
-│      Database       │
-└─────────────────────┘
+To run your own copy, install Node.js and npm and start MongoDB locally or use MongoDB Atlas. The shared accounts above are specific to the original database. Skip cloning if you already have the project.
+
+```sh
+git clone https://github.com/vikaspareek-vp/inventory-management-system.git
+cd inventory-management-system
 ```
 
-## 👥 User Roles
+### 1. Configure the API
 
-### First sign-in
+```sh
+cd server
+npm install
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
 
-Public registration is closed. Existing accounts retain their roles. Review existing Admin accounts before deployment. Everyone must sign in again after upgrading.
+Create `server/.env` and replace the JWT secret placeholder with the value printed above. For Atlas, replace the local MongoDB URI with your connection string.
 
-Only when no Admin exists, run the following from the server directory with the application database configured. Replace the example email and name.
+```dotenv
+PORT=5000
+MONGODB_URI=mongodb://127.0.0.1:27017/ims_demo
+JWT_SECRET=replace_with_generated_value
+NODE_ENV=development
+```
 
-    node src/bootstrap.js owner@example.com "Owner Name"
+Keep both environment files out of version control.
 
-The command prints a temporary password once. Change it at first sign-in, then sign in again. Use **User Management** to create Manager and Staff accounts and issue temporary passwords privately. Edits, resets and status changes invalidate existing sessions. Deleted accounts cannot be restored and their emails remain reserved. Account activity stays available under User Management. Stock movements stay in Inventory Logs.
+### 2. Create the first Admin and start the API
 
-### Admin
+From `server/`, run the following command **only if the database has no Admin**. Save the temporary password printed in the terminal. It appears once.
 
-Admins can:
+```sh
+node src/bootstrap.js owner@example.com "Project Owner"
+```
 
-* Manage products
-* Manage categories
-* Manage suppliers
-* Manage inventory
-* Update stock
-* Access administrative functionality
+If an Admin already exists, skip the bootstrap command. Start the API in the same terminal. When you first sign in to the web app with a temporary password, you will be prompted to change it.
 
-### Manager
+```sh
+npm run dev
+```
 
-Managers can create and edit products, manage categories and suppliers, update stock and view reports. Only Admins can delete products or manage accounts.
+### 3. Start the web app
 
-### Staff
+Create `client/.env` with the API base URL, including `/api`.
 
-Staff users can:
+```dotenv
+VITE_API_URL=http://localhost:5000/api
+```
 
-* Access inventory
-* Update stock
-* Perform permitted inventory operations
+In a second terminal, start from the project root.
 
-## 🔐 Authentication & Security
+```sh
+cd client
+npm install
+npm run dev
+```
 
-The application uses:
+Open [the web app](http://localhost:5173) or use the local URL printed by Vite.
 
-* JWT for authentication
-* bcrypt for password hashing
-* Protected API routes
-* Role-based authorization
-* Axios interceptors for authentication tokens
-* Environment variables for sensitive configuration
+## Try a stock update
 
-## 🔌 API Endpoints
+As Manager, create a product and note its starting quantity. Sign in as Staff and add five units. Check that the product quantity increased by five and review the movement in **Inventory Logs**. Admins can review account activity separately in **User Management**.
+
+## API reference
 
 ### Authentication
 
@@ -194,131 +166,14 @@ DELETE /api/suppliers/:id
 GET    /api/inventory
 ```
 
-## ⚙️ Local Setup
+## Production build
 
-### 1. Clone the repository
+Run `npm run build` in `client/` to generate `client/dist/`. Set `VITE_API_URL` to the deployed API URL before building. Use a separate production database, a fresh JWT secret and unique account passwords.
 
-```bash
-git gh repo clone vikaspareek-vp/inventory-management-system
-cd InventoryManagement
-```
+## Tech stack
 
-### 2. Backend Setup
+- **Client** uses React, Vite, Tailwind CSS, Axios and Recharts.
+- **API** uses Node.js, Express, JWT and bcryptjs.
+- **Database** uses MongoDB with Mongoose.
 
-```bash
-cd server
-npm install
-```
-
-Create a `.env` file inside the `server` folder:
-
-```env
-PORT=5000
-MONGODB_URI=your_mongodb_connection_string
-JWT_SECRET=your_jwt_secret
-NODE_ENV=development
-```
-
-Start the backend:
-
-```bash
-npm run dev
-```
-
-Backend:
-
-```text
-http://localhost:5000
-```
-
-### 3. Frontend Setup
-
-Open another terminal:
-
-```bash
-cd client
-npm install
-```
-
-Create a `.env` file inside the `client` folder:
-
-```env
-VITE_API_URL=http://localhost:5000/api
-```
-
-Start the frontend:
-
-```bash
-npm run dev
-```
-
-Frontend:
-
-```text
-http://localhost:5173
-```
-
-> ⚠️ Do not commit `.env` files or other sensitive credentials to GitHub.
-
-## 🏗️ Production Build
-
-To create a production build:
-
-```bash
-cd client
-npm run build
-```
-
-The production files will be generated in:
-
-```text
-client/dist
-```
-
-## ☁️ Deployment
-
-The application can be deployed using:
-
-* **Frontend:** Vercel
-* **Backend:** Render
-* **Database:** MongoDB Atlas
-
-Production architecture:
-
-```text
-User
-  │
-  ▼
-Vercel
-React + Vite
-  │
-  │ HTTPS
-  ▼
-Render
-Node + Express
-  │
-  ▼
-MongoDB Atlas
-```
-
-## 📌 Future Improvements
-
-* Inventory transaction history
-* Advanced search and filtering
-* Pagination
-* Product image upload
-* Export reports to Excel/PDF
-* Email notifications
-* Automated testing
-* Advanced inventory analytics
-
-## 👨‍💻 Author
-
-**Vikas Pareek**
-
-MERN Stack Developer
-
----
-
-⭐ **If you find this project useful, consider giving the repository a star!**
-  
+Built by **Vikas Pareek**.
