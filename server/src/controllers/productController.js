@@ -165,39 +165,49 @@ export const deleteProduct = async (req, res, next) => {
 /**
  * @desc    Update product stock (add/remove)
  * @route   PUT /api/products/:id/stock
- * @access  Private (Admin only)
+ * @access  Private (Staff+)
  */
 export const updateStock = async (req, res, next) => {
   try {
-    const { type, quantity, reason } = req.body; // type: 'add' or 'remove'
-
-    const product = await Product.findById(req.params.id);
-    if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
-    }
-
-    const previousQuantity = product.quantity;
-    let newQuantity;
-
-    if (type === 'add') {
-      newQuantity = previousQuantity + quantity;
-    } else if (type === 'remove') {
-      newQuantity = Math.max(0, previousQuantity - quantity); // Prevent negative
-    } else {
+    const { type, quantity: input, reason } = req.body;
+    if (type !== 'add' && type !== 'remove') {
       return res.status(400).json({ message: 'Invalid type. Use "add" or "remove"' });
     }
 
-    // Update product quantity
-    product.quantity = newQuantity;
-    await product.save();
+    const quantity = typeof input === 'string' && /^\d+$/.test(input) ? Number(input) : input;
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+      return res.status(400).json({ message: 'Quantity must be a positive whole number' });
+    }
+    if (reason != null && typeof reason !== 'string') {
+      return res.status(400).json({ message: 'Reason must be text' });
+    }
 
-    // Create inventory log
+    // Check the balance and apply the change in the same MongoDB operation.
+    const delta = type === 'add' ? quantity : -quantity;
+    const balance = type === 'add'
+      ? { $lte: Number.MAX_SAFE_INTEGER - quantity }
+      : { $gte: quantity };
+    const product = await Product.findOneAndUpdate(
+      { _id: req.params.id, quantity: balance },
+      { $inc: { quantity: delta } },
+      { new: true },
+    );
+    if (!product) {
+      if (!(await Product.exists({ _id: req.params.id }))) {
+        return res.status(404).json({ message: 'Product not found' });
+      }
+      return res.status(400).json({
+        message: type === 'remove' ? 'Insufficient stock' : 'Stock quantity is too large',
+      });
+    }
+
+    // The returned balance belongs to this update, even if another request follows it.
     await InventoryLog.create({
       product: product._id,
-      type: type === 'add' ? 'add' : 'remove',
+      type,
       quantity,
-      previousQuantity,
-      newQuantity,
+      previousQuantity: product.quantity - delta,
+      newQuantity: product.quantity,
       reason,
       user: req.user._id,
     });

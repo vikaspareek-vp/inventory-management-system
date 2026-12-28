@@ -9,6 +9,8 @@ import { supplierService } from '../services/supplierService';
 import { useAuth } from '../contexts/AuthContext';
 import toast from 'react-hot-toast';
 
+const initialStockData = { type: 'add', quantity: '', reason: '' };
+
 const Products = () => {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -18,7 +20,7 @@ const Products = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isStockModalOpen, setIsStockModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
-  const [stockData, setStockData] = useState({ type: 'add', quantity: 0, reason: '' });
+  const [stockData, setStockData] = useState(initialStockData);
   const [filterLowStock, setFilterLowStock] = useState(false);
   const [loadingCategories, setLoadingCategories] = useState(false);
   const [loadingSuppliers, setLoadingSuppliers] = useState(false);
@@ -135,14 +137,19 @@ const Products = () => {
   };
 
   const handleStockUpdate = async (productId) => {
+    const quantity = Number(stockData.quantity);
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+      toast.error('Quantity must be a positive whole number');
+      return;
+    }
     try {
-      await productService.updateStock(productId, stockData);
+      await productService.updateStock(productId, { ...stockData, quantity });
       toast.success('Stock updated successfully');
       setIsStockModalOpen(false);
-      setStockData({ type: 'add', quantity: 0, reason: '' });
+      setStockData(initialStockData);
       fetchProducts();
     } catch (error) {
-      toast.error('Failed to update stock');
+      toast.error(error.response?.data?.message || 'Failed to update stock');
     }
   };
 
@@ -524,7 +531,7 @@ const Products = () => {
         onClose={() => {
           setIsStockModalOpen(false);
           setEditingProduct(null);
-          setStockData({ type: 'add', quantity: 0, reason: '' });
+          setStockData(initialStockData);
         }}
         title={`Update Stock - ${editingProduct?.name}`}
       >
@@ -572,7 +579,7 @@ const Products = () => {
             <input
               type="number"
               value={stockData.quantity}
-              onChange={(e) => setStockData({ ...stockData, quantity: parseInt(e.target.value) || 0 })}
+              onChange={(e) => setStockData({ ...stockData, quantity: e.target.value })}
               min="1"
               required
               className="input-field"
@@ -595,7 +602,7 @@ const Products = () => {
               onClick={() => {
                 setIsStockModalOpen(false);
                 setEditingProduct(null);
-                setStockData({ type: 'add', quantity: 0, reason: '' });
+                setStockData(initialStockData);
               }}
               className="btn-secondary"
             >
