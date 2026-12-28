@@ -1,3 +1,4 @@
+import { record } from '../models/Activity.js';
 import Category from '../models/Category.js';
 
 /**
@@ -46,6 +47,7 @@ export const getCategory = async (req, res, next) => {
 export const createCategory = async (req, res, next) => {
   try {
     const category = await Category.create(req.body);
+    await record(req.user, 'Added category', category);
     res.status(201).json({
       success: true,
       data: category,
@@ -71,6 +73,7 @@ export const updateCategory = async (req, res, next) => {
       new: true,
       runValidators: true,
     });
+    await record(req.user, 'Updated category', category);
 
     res.json({
       success: true,
@@ -94,6 +97,7 @@ export const deleteCategory = async (req, res, next) => {
     }
 
     await category.deleteOne();
+    await record(req.user, 'Deleted category', category);
     res.json({
       success: true,
       message: 'Category deleted successfully',

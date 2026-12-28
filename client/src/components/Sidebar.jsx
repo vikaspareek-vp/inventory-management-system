@@ -16,7 +16,7 @@ import { useAuth } from '../contexts/AuthContext';
 const Sidebar = ({ isOpen, setIsOpen }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { logout, user } = useAuth();
+  const { logout, user, canManage, isAdmin } = useAuth();
 
   const menuItems = [
     { path: '/', icon: FiLayout, label: 'Dashboard' },
@@ -24,7 +24,8 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
     { path: '/categories', icon: FiTag, label: 'Categories' },
     { path: '/suppliers', icon: FiTruck, label: 'Suppliers' },
     { path: '/inventory', icon: FiFileText, label: 'Inventory Logs' },
-    { path: '/reports', icon: FiBarChart2, label: 'Reports' },
+    ...(canManage ? [{ path: '/reports', icon: FiBarChart2, label: 'Reports' }] : []),
+    ...(isAdmin ? [{ path: '/users', icon: FiUser, label: 'User Management' }] : []),
   ];
 
   const isActive = (path) => {

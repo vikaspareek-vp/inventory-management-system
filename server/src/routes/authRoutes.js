@@ -1,13 +1,16 @@
 import express from 'express';
-import { register, login, getMe,updateProfile,changePassword} from '../controllers/authController.js';
-import { protect } from '../middleware/auth.js';
+import * as auth from '../controllers/authController.js';
+import { authenticate, protect, adminOnly } from '../middleware/auth.js';
 
 const router = express.Router();
-
-router.post('/register', register);
-router.post('/login', login);
-router.get('/me', protect, getMe);
-router.put('/profile', protect, updateProfile);
-router.put('/change-password', protect, changePassword);
-
+const run = fn => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
+router.post('/login', run(auth.login));
+router.get('/me', authenticate, auth.getMe);
+router.put('/change-password', authenticate, run(auth.changePassword));
+router.put('/profile', protect, run(auth.updateProfile));
+router.use('/users', protect, adminOnly);
+router.get('/users', run(auth.listUsers));
+router.get('/users/history', run(auth.history));
+router.post('/users', run(auth.manage));
+router.patch('/users/:id', run(auth.manage));
 export default router;

@@ -5,7 +5,7 @@ A full-stack **Inventory Management System** built with the **MERN stack** for m
 ## 🚀 Features
 
 * 🔐 JWT-based authentication
-* 👥 Admin and Staff roles
+* 👥 Admin, Manager and Staff roles
 * 📦 Product management
 * 🏷️ Category management
 * 🚚 Supplier management
@@ -100,6 +100,16 @@ InventoryManagement/
 
 ## 👥 User Roles
 
+### First sign-in
+
+Public registration is closed. Existing accounts retain their roles. Review existing Admin accounts before deployment. Everyone must sign in again after upgrading.
+
+Only when no Admin exists, run the following from the server directory with the application database configured. Replace the example email and name.
+
+    node src/bootstrap.js owner@example.com "Owner Name"
+
+The command prints a temporary password once. Change it at first sign-in, then sign in again. Use **User Management** to create Manager and Staff accounts and issue temporary passwords privately. Edits, resets and status changes invalidate existing sessions. Deleted accounts cannot be restored and their emails remain reserved. Account activity stays available under User Management. Stock movements stay in Inventory Logs.
+
 ### Admin
 
 Admins can:
@@ -110,6 +120,10 @@ Admins can:
 * Manage inventory
 * Update stock
 * Access administrative functionality
+
+### Manager
+
+Managers can create and edit products, manage categories and suppliers, update stock and view reports. Only Admins can delete products or manage accounts.
 
 ### Staff
 
@@ -135,7 +149,10 @@ The application uses:
 ### Authentication
 
 ```text
-POST   /api/auth/register
+GET    /api/auth/users
+POST   /api/auth/users
+PATCH  /api/auth/users/:id
+GET    /api/auth/users/history
 POST   /api/auth/login
 GET    /api/auth/me
 PUT    /api/auth/profile
@@ -304,3 +321,4 @@ MERN Stack Developer
 ---
 
 ⭐ **If you find this project useful, consider giving the repository a star!**
+  

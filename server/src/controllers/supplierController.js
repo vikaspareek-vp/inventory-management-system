@@ -1,3 +1,4 @@
+import { record } from '../models/Activity.js';
 import Supplier from '../models/Supplier.js';
 
 /**
@@ -46,6 +47,7 @@ export const getSupplier = async (req, res, next) => {
 export const createSupplier = async (req, res, next) => {
   try {
     const supplier = await Supplier.create(req.body);
+    await record(req.user, 'Added supplier', supplier);
     res.status(201).json({
       success: true,
       data: supplier,
@@ -71,6 +73,7 @@ export const updateSupplier = async (req, res, next) => {
       new: true,
       runValidators: true,
     });
+    await record(req.user, 'Updated supplier', supplier);
 
     res.json({
       success: true,
@@ -94,6 +97,7 @@ export const deleteSupplier = async (req, res, next) => {
     }
 
     await supplier.deleteOne();
+    await record(req.user, 'Deleted supplier', supplier);
     res.json({
       success: true,
       message: 'Supplier deleted successfully',

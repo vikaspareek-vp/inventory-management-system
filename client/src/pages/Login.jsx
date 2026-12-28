@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import {
   FiPackage,FiMail,FiLock,FiEye,FiEyeOff} from 'react-icons/fi';
@@ -169,21 +169,7 @@ const Login = () => {
         </form>
 
 
-        {/* Register Link */}
-        <div className="mt-6 pt-6 border-t border-gray-700 text-center">
-
-          <p className="text-sm text-gray-400">
-            Don't have an account?{' '}
-
-            <Link
-              to="/register"
-              className="text-primary-400 font-medium hover:text-primary-300 transition"
-            >
-              Create an account
-            </Link>
-          </p>
-
-        </div>
+        <p className="mt-6 text-center text-sm text-gray-400">Need access? Contact your administrator.</p>
 
       </div>
 

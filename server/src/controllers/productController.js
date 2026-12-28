@@ -1,3 +1,4 @@
+import { record } from '../models/Activity.js';
 import Product from '../models/Product.js';
 import InventoryLog from '../models/InventoryLog.js';
 
@@ -97,6 +98,7 @@ export const getProduct = async (req, res, next) => {
 export const createProduct = async (req, res, next) => {
   try {
     const product = await Product.create(req.body);
+    await record(req.user, 'Added product', product);
 
     // Populate references
     await product.populate('category', 'name');
@@ -128,6 +130,7 @@ export const updateProduct = async (req, res, next) => {
       new: true,
       runValidators: true,
     }).populate('category', 'name').populate('supplier', 'name');
+    await record(req.user, 'Updated product', product);
 
     res.json({
       success: true,
@@ -152,6 +155,7 @@ export const deleteProduct = async (req, res, next) => {
     }
 
     await product.deleteOne();
+    await record(req.user, 'Deleted product', product);
 
     res.json({
       success: true,
@@ -210,6 +214,8 @@ export const updateStock = async (req, res, next) => {
       newQuantity: product.quantity,
       reason,
       user: req.user._id,
+      actorName: req.user.name,
+      actorRole: req.user.role,
     });
 
     await product.populate('category', 'name');

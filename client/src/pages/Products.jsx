@@ -24,7 +24,7 @@ const Products = () => {
   const [filterLowStock, setFilterLowStock] = useState(false);
   const [loadingCategories, setLoadingCategories] = useState(false);
   const [loadingSuppliers, setLoadingSuppliers] = useState(false);
-  const { isAdmin } = useAuth();
+  const { canManage, isAdmin } = useAuth();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -185,7 +185,7 @@ const Products = () => {
             <p className="text-gray-600 dark:text-gray-400 mt-1">Manage your inventory products</p>
           </div>
         </div>
-        {isAdmin && (
+        {canManage && (
           <button 
             onClick={handleOpenAddModal}
             className="btn-primary flex items-center space-x-2 hover:scale-105 transition-transform"
@@ -275,7 +275,7 @@ const Products = () => {
                   )}
                   <span className="text-xs font-medium">Stock</span>
                 </button>
-                {isAdmin && (
+                {canManage && (
                   <>
                     <button
                       onClick={() => openEditModal(product)}
@@ -284,13 +284,13 @@ const Products = () => {
                     >
                       <FiEdit size={18} />
                     </button>
-                    <button
+                    {isAdmin && (<button
                       onClick={() => handleDelete(product._id)}
                       className="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors"
                       title="Delete Product"
                     >
                       <FiTrash2 size={18} />
-                    </button>
+                    </button>)}
                   </>
                 )}
               </div>

@@ -21,25 +21,35 @@ const UserSchema = new mongoose.Schema(
     },
     password: {
       type: String,
+      select: false,
       required: [true, 'Please provide a password'],
       minlength: [6, 'Password must be at least 6 characters'],
     },
+    status: { type: String, enum: ['active','disabled','deleted'], default: 'active' },
+    sessionVersion: { type: Number, default: 0 },
+    mustChangePassword: { type: Boolean, default: false },
+    history: { type: [{
+      at: { type: Date, default: Date.now },
+      actorId: mongoose.Schema.Types.ObjectId, actor: String, role: String,
+      action: String, target: String, detail: String
+    }], select: false },
     role: {
       type: String,
-      enum: ['admin', 'staff'],
+      enum: ['admin', 'manager', 'staff'],
       default: 'staff',
     },
   },
   {
-    timestamps: true, // Automatically adds createdAt and updatedAt
+    timestamps: true,
+    optimisticConcurrency: true,
   }
 );
 
 // Hash password before saving to database
-UserSchema.pre('save', async function (next) {
+UserSchema.pre('save', async function () {
   // Only hash if password is modified (not on other updates)
   if (!this.isModified('password')) {
-     return next();
+     return;
   }
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);

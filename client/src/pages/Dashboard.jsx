@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { FiPackage, FiAlertTriangle, FiXCircle, FiUsers, FiPlus, FiBarChart2, FiTag, FiArrowRight } from 'react-icons/fi';
 import StatCard from '../components/StatCard';
 import { productService } from '../services/productService';
-import { inventoryService } from '../services/inventoryService';
+import api from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import toast from 'react-hot-toast';
 
@@ -15,7 +15,7 @@ const Dashboard = () => {
     totalUsers: 0,
   });
   const [loading, setLoading] = useState(true);
-  const { isAdmin } = useAuth();
+  const { canManage, isAdmin } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -39,7 +39,7 @@ const Dashboard = () => {
         totalProducts,
         lowStock,
         outOfStock,
-        totalUsers: 0, // You can add user count API if needed
+        totalUsers: isAdmin ? (await api.get('/auth/users')).data.data.length : 0,
       });
     } catch (error) {
       toast.error('Failed to load dashboard data');
@@ -103,6 +103,7 @@ const Dashboard = () => {
       </div>
 
       {/* Quick Actions */}
+      {canManage && (
       <div className="card">
         <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-4">
           Quick Actions
@@ -148,7 +149,7 @@ const Dashboard = () => {
             <div className="text-sm opacity-90">Organize your inventory</div>
           </button>
         </div>
-      </div>
+      </div>)}
 
       {/* Low Stock Alerts */}
       {stats.lowStock > 0 && (

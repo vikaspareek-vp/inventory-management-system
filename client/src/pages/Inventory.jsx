@@ -150,7 +150,8 @@ const Inventory = () => {
               {log.newQuantity}
             </td>
             <td className="px-6 py-4 whitespace-nowrap text-gray-700 dark:text-gray-300">
-              {log.user?.name || 'N/A'}
+              {log.actorName || log.user?.name || 'N/A'}{log.user?.status === 'deleted' && ' (Deleted)'}
+              {log.actorRole && <small className="block capitalize">{log.actorRole}</small>}
             </td>
             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
               {new Date(log.createdAt).toLocaleString()}

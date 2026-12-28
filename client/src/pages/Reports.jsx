@@ -13,16 +13,16 @@ const Reports = () => {
   const [categoryData, setCategoryData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState('month');
-  const { isAdmin } = useAuth();
+  const { canManage } = useAuth();
 
   const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
 
   useEffect(() => {
-    if (isAdmin) {
+    if (canManage) {
       fetchReport();
       fetchCategoryData();
     }
-  }, [period, isAdmin]);
+  }, [period, canManage]);
 
   const fetchReport = async () => {
     try {
@@ -58,10 +58,10 @@ const Reports = () => {
     }
   };
 
-  if (!isAdmin) {
+  if (!canManage) {
     return (
       <div className="card text-center py-12">
-        <p className="text-gray-500 dark:text-gray-400">Access denied. Admin only.</p>
+        <p className="text-gray-500 dark:text-gray-400">Access denied. Management access required.</p>
       </div>
     );
   }

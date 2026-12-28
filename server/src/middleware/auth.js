@@ -5,7 +5,7 @@ import User from '../models/User.js';
  * Authentication Middleware
  * Protects routes by verifying JWT token
  */
-export const protect = async (req, res, next) => {
+export const authenticate = async (req, res, next) => {
   let token;
 
   // Check if token exists in headers
@@ -20,8 +20,8 @@ export const protect = async (req, res, next) => {
       // Get user from token (without password)
       req.user = await User.findById(decoded.id).select('-password');
 
-      if (!req.user) {
-        return res.status(401).json({ message: 'User not found' });
+      if (!req.user || req.user.status !== 'active' || decoded.version !== req.user.sessionVersion) {
+        return res.status(401).json({ message: 'Please sign in again' });
       }
 
       next();
@@ -44,4 +44,16 @@ export const adminOnly = (req, res, next) => {
   } else {
     res.status(403).json({ message: 'Access denied. Admin only.' });
   }
+};
+
+export const protect = (req, res, next) => authenticate(req, res, () => {
+  if (req.user.mustChangePassword) {
+    return res.status(403).json({ message: 'Change your temporary password first' });
+  }
+  next();
+});
+
+export const management = (req, res, next) => {
+  if (['admin', 'manager'].includes(req.user.role)) return next();
+  res.status(403).json({ message: 'Management access required' });
 };

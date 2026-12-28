@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { productService } from '../services/productService';
-import { authService } from '../services/authService';
+import { useAuth } from './AuthContext';
 
 const NotificationContext = createContext();
 
@@ -13,13 +13,15 @@ export const useNotifications = () => {
 };
 
 export const NotificationProvider = ({ children }) => {
+  const { user } = useAuth();
+  const available = !!user && !user.mustChangePassword;
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
 
   const fetchNotifications = async () => {
     // Only fetch if user is authenticated
-    if (!authService.isAuthenticated()) {
+    if (!available) {
       setNotifications([]);
       setUnreadCount(0);
       return;
@@ -109,14 +111,14 @@ export const NotificationProvider = ({ children }) => {
 
   useEffect(() => {
     // Check authentication status
-    const isAuthenticated = authService.isAuthenticated();
+    const isAuthenticated = available;
     
     if (isAuthenticated) {
       fetchNotifications();
 
       // Refresh notifications every 2 minutes
       const interval = setInterval(() => {
-        if (authService.isAuthenticated()) {
+        if (available) {
           fetchNotifications();
         }
       }, 2 * 60 * 1000);
@@ -127,7 +129,7 @@ export const NotificationProvider = ({ children }) => {
       setNotifications([]);
       setUnreadCount(0);
     }
-  }, []);
+  }, [available]);
 
   // Expose refresh function for manual updates
   useEffect(() => {
@@ -138,7 +140,7 @@ export const NotificationProvider = ({ children }) => {
 
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
+  }, [available]);
 
   const value = {
     notifications,

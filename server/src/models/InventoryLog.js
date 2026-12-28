@@ -33,6 +33,8 @@ const InventoryLogSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    actorName: String,
+    actorRole: String,
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

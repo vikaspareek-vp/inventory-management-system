@@ -11,7 +11,7 @@ const Suppliers = () => {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState(null);
-  const { isAdmin } = useAuth();
+  const { canManage } = useAuth();
 
   useEffect(() => {
     fetchSuppliers();
@@ -80,7 +80,7 @@ const Suppliers = () => {
             <p className="text-gray-600 dark:text-gray-400 mt-1">Manage your suppliers</p>
           </div>
         </div>
-        {isAdmin && (
+        {canManage && (
           <button 
             onClick={() => setIsModalOpen(true)} 
             className="btn-primary flex items-center space-x-2 hover:scale-105 transition-transform"
@@ -110,7 +110,7 @@ const Suppliers = () => {
               {supplier.phone || '—'}
             </td>
             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-              {isAdmin && (
+              {canManage && (
                 <div className="flex items-center space-x-2">
                   <button
                     onClick={() => {

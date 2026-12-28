@@ -11,7 +11,7 @@ const Categories = () => {
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
-  const { isAdmin } = useAuth();
+  const { canManage } = useAuth();
 
   useEffect(() => {
     fetchCategories();
@@ -77,7 +77,7 @@ const Categories = () => {
             <p className="text-gray-600 dark:text-gray-400 mt-1">Manage product categories</p>
           </div>
         </div>
-        {isAdmin && (
+        {canManage && (
           <button 
             onClick={() => setIsModalOpen(true)} 
             className="btn-primary flex items-center space-x-2 hover:scale-105 transition-transform"
@@ -104,7 +104,7 @@ const Categories = () => {
               {new Date(category.createdAt).toLocaleDateString()}
             </td>
             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-              {isAdmin && (
+              {canManage && (
                 <div className="flex items-center space-x-2">
                   <button
                     onClick={() => {

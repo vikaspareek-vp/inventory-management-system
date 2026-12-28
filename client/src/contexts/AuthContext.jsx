@@ -45,9 +45,19 @@ export const AuthProvider = ({ children }) => {
 
     checkAuth();
   }, []);
+  useEffect(() => {
+    const sync = event => {
+      if (event.key === 'token' || event.key === null) window.location.reload();
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+
   const updateUser = (updatedUser) => {
-  setUser(updatedUser);
-};
+    setUser(updatedUser);
+    localStorage.setItem('user', JSON.stringify(updatedUser));
+  };
+
   const login = async (email, password) => {
     const result = await authService.login(email, password);
     if (result.success) {
@@ -56,13 +66,16 @@ export const AuthProvider = ({ children }) => {
     return result;
   };
 
-  const register = async (userData) => {
-    const result = await authService.register(userData);
-    if (result.success) {
-      setUser(result.data);
-    }
-    return result;
-  };
+  useEffect(() => {
+    if (!user) return;
+    const verify = () => authService.getMe().catch(() => {});
+    const timer = setInterval(verify, 30000);
+    window.addEventListener('focus', verify);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', verify);
+    };
+  }, [user]);
 
   const logout = () => {
     authService.logout();
@@ -73,7 +86,7 @@ export const AuthProvider = ({ children }) => {
     user,
     updateUser,
     login,
-    register,
+    canManage: ['manager', 'admin'].includes(user?.role),
     logout,
     isAuthenticated: !!user,
     isAdmin: user?.role === 'admin',

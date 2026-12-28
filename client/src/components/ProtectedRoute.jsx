@@ -1,8 +1,9 @@
+import FirstPassword from '../pages/FirstPassword';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 
-const ProtectedRoute = ({ children, adminOnly = false }) => {
-  const { isAuthenticated, isAdmin, loading } = useAuth();
+const ProtectedRoute = ({ children, adminOnly = false, managementOnly = false }) => {
+  const { isAuthenticated, user, isAdmin, canManage, loading } = useAuth();
 
   if (loading) {
     return (
@@ -16,7 +17,9 @@ const ProtectedRoute = ({ children, adminOnly = false }) => {
     return <Navigate to="/login" replace />;
   }
 
-  if (adminOnly && !isAdmin) {
+  if (user.mustChangePassword) return <FirstPassword />;
+
+  if ((adminOnly && !isAdmin) || (managementOnly && !canManage)) {
     return <Navigate to="/" replace />;
   }
 

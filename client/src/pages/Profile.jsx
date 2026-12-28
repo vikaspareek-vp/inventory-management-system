@@ -7,7 +7,7 @@ import { authService } from '../services/authService';
 import toast from 'react-hot-toast';
 
 const Profile = () => {
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, logout } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -106,7 +106,8 @@ const Profile = () => {
       });
 
       if (res.success) {
-        toast.success('Password changed successfully!');
+        logout();
+        toast.success('Password changed. Please sign in again.');
 
         setPasswordData({
           currentPassword: '',

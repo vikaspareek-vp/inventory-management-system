@@ -52,7 +52,7 @@ export const getInventoryLogs = async (req, res, next) => {
 
     const logs = await InventoryLog.find(query)
       .populate('product', 'name sku')
-      .populate('user', 'name email')
+      .populate('user', 'name status')
       .skip(skip)
       .limit(parseInt(limit))
       .sort({ createdAt: -1 });
@@ -105,7 +105,7 @@ export const getInventoryReport = async (req, res, next) => {
       createdAt: { $gte: startDate },
     })
       .populate('product', 'name')
-      .populate('user', 'name')
+      .populate('user', 'name status')
       .sort({ createdAt: -1 })
       .limit(10);
 

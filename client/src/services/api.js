@@ -26,8 +26,7 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    const isAuthRoute = error.config?.url?.includes('/auth/login') || 
-                         error.config?.url?.includes('/auth/register');
+    const isAuthRoute = error.config?.url?.includes('/auth/login');
 
     if (error.response?.status === 401 && !isAuthRoute) {
       // Token expired or invalid — only redirect for non-login requests

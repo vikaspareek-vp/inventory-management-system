@@ -10,7 +10,7 @@ import { useState } from 'react';
 
 // Pages
 import Login from './pages/Login';
-import Register from './pages/Register';
+import Users from './pages/Users';
 import Dashboard from './pages/Dashboard';
 import Products from './pages/Products';
 import Categories from './pages/Categories';
@@ -45,7 +45,7 @@ function App() {
             <Routes>
             {/* Public Routes */}
             <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
+            <Route path="/users" element={<ProtectedRoute adminOnly><AppLayout><Users /></AppLayout></ProtectedRoute>} />
 
             {/* Protected Routes */}
             <Route
@@ -101,7 +101,7 @@ function App() {
             <Route
               path="/reports"
               element={
-                <ProtectedRoute adminOnly>
+                <ProtectedRoute managementOnly>
                   <AppLayout>
                     <Reports />
                   </AppLayout>
