@@ -17,7 +17,7 @@ export const productService = {
   },
 
   update: async (id, productData) => {
-    const response = await api.put(`/products/${id}`, productData);
+    const response = await api.patch(`/products/${id}`, productData);
     return response.data;
   },
 

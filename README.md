@@ -69,11 +69,13 @@ npm install
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
+Stock updates and their history entries commit together in a MongoDB transaction. Use MongoDB Atlas or a local replica set. A standalone MongoDB server cannot run stock updates. For local development, start MongoDB with `--replSet rs0` and run `rs.initiate()` once in `mongosh` for a new replica set.
+
 Create `server/.env` and replace the JWT secret placeholder with the value printed above. For Atlas, replace the local MongoDB URI with your connection string.
 
 ```dotenv
 PORT=5000
-MONGODB_URI=mongodb://127.0.0.1:27017/ims_demo
+MONGODB_URI=mongodb://127.0.0.1:27017/ims_demo?replicaSet=rs0
 JWT_SECRET=replace_with_generated_value
 NODE_ENV=development
 ```
@@ -115,6 +117,8 @@ Open [the web app](http://localhost:5173) or use the local URL printed by Vite.
 ## Try a stock update
 
 As Manager, create a product and note its starting quantity. Sign in as Staff and add five units. Check that the product quantity increased by five and review the movement in **Inventory Logs**. Admins can review account activity separately in **User Management**.
+
+To test rollback, set `MONGODB_TEST_URI` to a dedicated test replica set and run `node --test stock.test.js` from `server/`. The suite creates and drops a temporary database. It skips the stock tests if the variable is unset.
 
 ## API reference
 

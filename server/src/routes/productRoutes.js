@@ -15,7 +15,7 @@ const router = express.Router();
 router.use(protect);
 
 router.route('/').get(getProducts).post(management, createProduct);
-router.route('/:id').get(getProduct).put(management, updateProduct).delete(adminOnly, deleteProduct);
+router.route('/:id').get(getProduct).patch(management, updateProduct).delete(adminOnly, deleteProduct);
 router.put('/:id/stock', updateStock);
 
 export default router;

@@ -20,6 +20,8 @@ const Products = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isStockModalOpen, setIsStockModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [conflict, setConflict] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const [stockData, setStockData] = useState(initialStockData);
   const [filterLowStock, setFilterLowStock] = useState(false);
   const [loadingCategories, setLoadingCategories] = useState(false);
@@ -111,18 +113,23 @@ const Products = () => {
       sku: formData.get('sku'),
       category: formData.get('category'),
       supplier: formData.get('supplier'),
-      quantity: parseInt(formData.get('quantity')) || 0,
-      lowStockThreshold: parseInt(formData.get('lowStockThreshold')) || 10,
+      lowStockThreshold: Number(formData.get('lowStockThreshold') || 10),
       price: parseFloat(formData.get('price')) || 0,
       unit: formData.get('unit') || 'pcs',
     };
 
     try {
       if (editingProduct) {
-        await productService.update(editingProduct._id, data);
+        const changes = {};
+        for (const [field, value] of Object.entries(data)) {
+          const previous = editingProduct[field];
+          if (value !== (previous?._id ?? previous ?? '')) changes[field] = value;
+        }
+        if (!Object.keys(changes).length) return toast('No changes to save');
+        await productService.update(editingProduct._id, { ...changes, __v: editingProduct.__v });
         toast.success('Product updated successfully');
       } else {
-        await productService.create(data);
+        await productService.create({ ...data, quantity: parseInt(formData.get('quantity')) || 0 });
         toast.success('Product created successfully');
       }
       setIsModalOpen(false);
@@ -132,6 +139,10 @@ const Products = () => {
       fetchCategories();
       fetchSuppliers();
     } catch (error) {
+      if (editingProduct && error.response?.status === 409) {
+        setConflict(true);
+        return;
+      }
       toast.error(error.response?.data?.message || 'Failed to save product');
     }
   };
@@ -153,7 +164,24 @@ const Products = () => {
     }
   };
 
+  const reloadProduct = async () => {
+    setReloading(true);
+    try {
+      const { data } = await productService.getById(editingProduct._id);
+      setEditingProduct(data);
+      setConflict(false);
+      fetchProducts();
+      fetchCategories();
+      fetchSuppliers();
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Unable to reload product');
+    } finally {
+      setReloading(false);
+    }
+  };
+
   const openEditModal = (product) => {
+    setConflict(false);
     setEditingProduct(product);
     // Refresh categories and suppliers when opening modal
     fetchCategories();
@@ -162,6 +190,8 @@ const Products = () => {
   };
 
   const handleOpenAddModal = () => {
+    setEditingProduct(null);
+    setConflict(false);
     // Refresh categories and suppliers when opening add modal
     fetchCategories();
     fetchSuppliers();
@@ -304,13 +334,26 @@ const Products = () => {
       <Modal
         isOpen={isModalOpen}
         onClose={() => {
+          if (reloading) return;
           setIsModalOpen(false);
           setEditingProduct(null);
         }}
         title={editingProduct ? 'Edit Product' : 'Add Product'}
         size="lg"
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
+        {conflict && (
+          <div role="alert" className="space-y-4 text-gray-800 dark:text-gray-100">
+            <p>Someone updated this product while you were editing. Your changes haven't been saved.</p>
+            <p>Reloading replaces your draft with the latest product details.</p>
+            <div className="flex justify-end gap-3">
+              <button className="btn-secondary" disabled={reloading} onClick={() => setConflict(false)}>Review draft</button>
+              <button className="btn-primary" disabled={reloading} onClick={reloadProduct}>
+                {reloading ? 'Reloading…' : 'Reload product'}
+              </button>
+            </div>
+          </div>
+        )}
+        <form key={editingProduct?.__v ?? 'new'} hidden={conflict} onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
@@ -450,19 +493,19 @@ const Products = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
+          <div className={`grid grid-cols-1 gap-4 ${editingProduct ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
+            {!editingProduct && <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 Quantity
               </label>
               <input
                 type="number"
                 name="quantity"
-                defaultValue={editingProduct?.quantity || 0}
+                defaultValue={0}
                 min="0"
                 className="input-field"
               />
-            </div>
+            </div>}
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 Low Stock Threshold
@@ -470,7 +513,7 @@ const Products = () => {
               <input
                 type="number"
                 name="lowStockThreshold"
-                defaultValue={editingProduct?.lowStockThreshold || 10}
+                defaultValue={editingProduct?.lowStockThreshold ?? 10}
                 min="0"
                 className="input-field"
               />
@@ -518,7 +561,7 @@ const Products = () => {
             >
               Cancel
             </button>
-            <button type="submit" className="btn-primary">
+            <button type="submit" disabled={loadingCategories || loadingSuppliers} className="btn-primary">
               {editingProduct ? 'Update' : 'Create'}
             </button>
           </div>

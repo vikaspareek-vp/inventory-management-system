@@ -8,10 +8,11 @@ import InventoryLog from './src/models/InventoryLog.js';
 import './src/models/Category.js';
 import './src/models/Supplier.js';
 import './src/models/User.js';
-import { updateStock } from './src/controllers/productController.js';
+import { updateProduct, updateStock } from './src/controllers/productController.js';
 import { getInventoryReport } from './src/controllers/inventoryController.js';
+import { errorHandler } from './src/middleware/errorHandler.js';
 
-// Run with MONGODB_TEST_URI pointing to a test server. Use a fresh DB for each run.
+// MONGODB_TEST_URI must point to a transaction-capable test replica set.
 const uri = process.env.MONGODB_TEST_URI;
 test('stock movements and reports', { skip: !uri && 'Set MONGODB_TEST_URI' }, async t => {
   const id = () => new mongoose.Types.ObjectId();
@@ -28,11 +29,16 @@ test('stock movements and reports', { skip: !uri && 'Set MONGODB_TEST_URI' }, as
   const user = { _id: id(), name: 'Tester', role: 'staff' };
   const app = express();
   app.use(express.json());
+  app.patch('/products/:id', (req, res, next) => {
+    req.user = { ...user, role: 'admin' };
+    return updateProduct(req, res, next);
+  });
   app.put('/products/:id/stock', (req, res, next) => {
     req.user = user;
     return updateStock(req, res, next);
   });
   app.get('/report', getInventoryReport);
+  app.use(errorHandler);
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => server.close());
@@ -66,6 +72,42 @@ test('stock movements and reports', { skip: !uri && 'Set MONGODB_TEST_URI' }, as
     assert.deepEqual(await change('add', '2'), [200, 9]);
     const log = await InventoryLog.findOne();
     assert.deepEqual([log.previousQuantity, log.quantity, log.newQuantity], [7, 2, 9]);
+  });
+
+  await t.test('a failed history insert rolls back the stock change', async t => {
+    // Force MongoDB to reject a second entry for this product in the test DB.
+    const index = await InventoryLog.collection.createIndex({ product: 1 }, { unique: true });
+    t.after(() => InventoryLog.collection.dropIndex(index));
+    const response = await fetch(base + '/products/' + product.id + '/stock', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'remove', quantity: 3 }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).message, 'Duplicate field value entered');
+    assert.equal((await Product.findById(product.id)).quantity, 9);
+    assert.equal(await InventoryLog.countDocuments(), 1);
+  });
+
+  await t.test('detail edits preserve intervening stock and reject stale versions', async () => {
+    const edit = body => fetch(base + '/products/' + product.id, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const __v = product.__v;
+    for (const body of [{ __v, quantity: 7 }, { __v, $inc: { quantity: 5 } }, { price: 20 }]) {
+      assert.equal((await edit(body)).status, 400);
+    }
+    const results = await Promise.all(['First', 'Second'].map(name => edit({ __v, name, lowStockThreshold: 0 })));
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+    const saved = await Product.findById(product.id);
+    assert.equal(saved.name, results[0].ok ? 'First' : 'Second');
+    assert.equal(saved.__v, __v + 1);
+    assert.equal(saved.quantity, 9);
+    assert.equal(saved.lowStockThreshold, 0);
+    assert.equal(await InventoryLog.countDocuments(), 1);
+    assert.equal((await edit({ __v: saved.__v, price: 20 })).status, 200);
   });
 
   await t.test('simultaneous additions each increment the balance once', async () => {

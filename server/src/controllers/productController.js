@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { record } from '../models/Activity.js';
 import Product from '../models/Product.js';
 import InventoryLog from '../models/InventoryLog.js';
@@ -113,23 +114,32 @@ export const createProduct = async (req, res, next) => {
   }
 };
 
-/**
- * @desc    Update product
- * @route   PUT /api/products/:id
- * @access  Private (Admin only)
- */
+const editableFields = new Set([
+  'name', 'description', 'sku', 'category', 'supplier', 'lowStockThreshold', 'price', 'unit',
+]);
+
+// PATCH /api/products/:id — stock movements are independent of detail revisions.
 export const updateProduct = async (req, res, next) => {
   try {
-    let product = await Product.findById(req.params.id);
-
-    if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
+    const { __v, ...changes } = req.body ?? {};
+    if (!Number.isSafeInteger(__v) || __v < 0) {
+      return res.status(400).json({ message: 'A valid product version is required' });
     }
-
-    product = await Product.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
-    }).populate('category', 'name').populate('supplier', 'name');
+    const fields = Object.keys(changes);
+    if (!fields.length || fields.some(field => !editableFields.has(field))) {
+      return res.status(400).json({ message: 'Provide editable product details only. Use a stock movement to change quantity.' });
+    }
+    const product = await Product.findOneAndUpdate(
+      { _id: req.params.id, __v },
+      { $set: changes, $inc: { __v: 1 } },
+      { new: true, runValidators: true }
+    ).populate('category', 'name').populate('supplier', 'name');
+    if (!product) {
+      if (!await Product.exists({ _id: req.params.id })) {
+        return res.status(404).json({ message: 'Product not found' });
+      }
+      return res.status(409).json({ message: 'This product has changed. Reload the latest details before saving.' });
+    }
     await record(req.user, 'Updated product', product);
 
     res.json({
@@ -191,11 +201,29 @@ export const updateStock = async (req, res, next) => {
     const balance = type === 'add'
       ? { $lte: Number.MAX_SAFE_INTEGER - quantity }
       : { $gte: quantity };
-    const product = await Product.findOneAndUpdate(
-      { _id: req.params.id, quantity: balance },
-      { $inc: { quantity: delta } },
-      { new: true },
-    );
+    // The driver can retry this callback. Only send a response after commit.
+    const product = await mongoose.connection.transaction(async session => {
+      const updated = await Product.findOneAndUpdate(
+        { _id: req.params.id, quantity: balance },
+        { $inc: { quantity: delta } },
+        { new: true, session },
+      );
+      if (!updated) return null;
+
+      await InventoryLog.create([{
+        product: updated._id,
+        type,
+        quantity,
+        previousQuantity: updated.quantity - delta,
+        newQuantity: updated.quantity,
+        reason,
+        user: req.user._id,
+        actorName: req.user.name,
+        actorRole: req.user.role,
+      }], { session });
+
+      return updated;
+    });
     if (!product) {
       if (!(await Product.exists({ _id: req.params.id }))) {
         return res.status(404).json({ message: 'Product not found' });
@@ -204,19 +232,6 @@ export const updateStock = async (req, res, next) => {
         message: type === 'remove' ? 'Insufficient stock' : 'Stock quantity is too large',
       });
     }
-
-    // The returned balance belongs to this update, even if another request follows it.
-    await InventoryLog.create({
-      product: product._id,
-      type,
-      quantity,
-      previousQuantity: product.quantity - delta,
-      newQuantity: product.quantity,
-      reason,
-      user: req.user._id,
-      actorName: req.user.name,
-      actorRole: req.user.role,
-    });
 
     await product.populate('category', 'name');
     await product.populate('supplier', 'name');
