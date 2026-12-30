@@ -5,10 +5,11 @@ import express from 'express';
 import mongoose from 'mongoose';
 import Product from './src/models/Product.js';
 import InventoryLog from './src/models/InventoryLog.js';
+import Activity from './src/models/Activity.js';
 import './src/models/Category.js';
 import './src/models/Supplier.js';
 import './src/models/User.js';
-import { updateProduct, updateStock } from './src/controllers/productController.js';
+import { createProduct, updateProduct, updateStock } from './src/controllers/productController.js';
 import { getInventoryReport } from './src/controllers/inventoryController.js';
 import { errorHandler } from './src/middleware/errorHandler.js';
 
@@ -29,6 +30,10 @@ test('stock movements and reports', { skip: !uri && 'Set MONGODB_TEST_URI' }, as
   const user = { _id: id(), name: 'Tester', role: 'staff' };
   const app = express();
   app.use(express.json());
+  app.post('/products', (req, res, next) => {
+    req.user = { ...user, role: 'admin' };
+    return createProduct(req, res, next);
+  });
   app.patch('/products/:id', (req, res, next) => {
     req.user = { ...user, role: 'admin' };
     return updateProduct(req, res, next);
@@ -127,4 +132,54 @@ test('stock movements and reports', { skip: !uri && 'Set MONGODB_TEST_URI' }, as
     assert.equal(data.summary.stockRemoved, 11);
     assert.equal(data.summary.outOfStockCount, 1);
   });
+
+  async function create(name, quantity) {
+    const response = await fetch(base + '/products', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, category: id(), supplier: id(), quantity }),
+    });
+    return [response.status, await response.json()];
+  }
+
+  await t.test('opening stock records the initial balance once with the creator', async () => {
+    const [status, { data }] = await create('Mouse', 100);
+    assert.equal(status, 201);
+    assert.equal((await Product.findById(data._id)).quantity, 100);
+    const logs = await InventoryLog.find({ product: data._id });
+    assert.equal(logs.length, 1);
+    const [log] = logs;
+    assert.equal(log.type, 'add');
+    assert.equal(log.reason, 'Opening Stock');
+    assert.deepEqual([log.previousQuantity, log.quantity, log.newQuantity], [0, 100, 100]);
+    assert.ok(log.user.equals(user._id));
+    assert.equal(log.actorName, user.name);
+    assert.equal(log.actorRole, 'admin');
+    assert.equal(await Activity.countDocuments({ detail: data._id, action: 'Added product' }), 1);
+  });
+
+  await t.test('zero opening stock records activity without a movement', async () => {
+    const [status, { data }] = await create('Keyboard', 0);
+    assert.equal(status, 201);
+    assert.equal(data.quantity, 0);
+    assert.equal(await InventoryLog.countDocuments({ product: data._id }), 0);
+    assert.equal(await Activity.countDocuments({ detail: data._id, action: 'Added product' }), 1);
+  });
+
+  for (const model of [InventoryLog, Activity]) {
+    await t.test(`a failure during ${model.modelName} rolls back all creation writes`, async t => {
+      const counts = () => Promise.all([Product, InventoryLog, Activity].map(m => m.countDocuments()));
+      const before = await counts();
+      // Fail after the actual insert so even the last write must roll back.
+      const { insertOne } = model.collection;
+      t.mock.method(model.collection, 'insertOne', async function (...args) {
+        await insertOne.apply(this, args);
+        throw new Error('Forced creation failure');
+      });
+      const [status, body] = await create('Rollback test', 5);
+      assert.equal(status, 500);
+      assert.equal(body.message, 'Forced creation failure');
+      assert.deepEqual(await counts(), before);
+    });
+  }
 });

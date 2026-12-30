@@ -98,8 +98,27 @@ export const getProduct = async (req, res, next) => {
  */
 export const createProduct = async (req, res, next) => {
   try {
-    const product = await Product.create(req.body);
-    await record(req.user, 'Added product', product);
+    const product = await mongoose.connection.transaction(async session => {
+      const [created] = await Product.create([req.body], { session });
+
+      // The initial balance is already stored on the product.
+      if (created.quantity > 0) {
+        await InventoryLog.create([{
+          product: created._id,
+          type: 'add',
+          quantity: created.quantity,
+          previousQuantity: 0,
+          newQuantity: created.quantity,
+          reason: 'Opening Stock',
+          user: req.user._id,
+          actorName: req.user.name,
+          actorRole: req.user.role,
+        }], { session });
+      }
+
+      await record(req.user, 'Added product', created, session);
+      return created;
+    });
 
     // Populate references
     await product.populate('category', 'name');
