@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { FiPlus, FiEdit, FiTrash2, FiSearch, FiAlertTriangle, FiPackage, FiTrendingUp, FiTrendingDown, FiInfo, FiExternalLink } from 'react-icons/fi';
+import { FiPlus, FiEdit, FiSearch, FiAlertTriangle, FiPackage, FiTrendingUp, FiTrendingDown, FiInfo, FiExternalLink } from 'react-icons/fi';
+import { ArchiveActions, ArchiveInfo, ArchiveTabs, useCatalog } from '../components/ArchiveControls';
+import { useNotifications } from '../contexts/NotificationContext';
 import Table from '../components/Table';
 import Modal from '../components/Modal';
 import { productService } from '../services/productService';
@@ -11,11 +13,15 @@ import toast from 'react-hot-toast';
 
 const initialStockData = { type: 'add', quantity: '', reason: '' };
 
+// Keep an existing archived selection visible without offering it on new products.
+function withCurrent(items, current) {
+  if (!current || items.some(item => item._id === current._id)) return items;
+  return [{ ...current, name: current.name + ' (archived)' }, ...items];
+}
+
 const Products = () => {
-  const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isStockModalOpen, setIsStockModalOpen] = useState(false);
@@ -26,7 +32,12 @@ const Products = () => {
   const [filterLowStock, setFilterLowStock] = useState(false);
   const [loadingCategories, setLoadingCategories] = useState(false);
   const [loadingSuppliers, setLoadingSuppliers] = useState(false);
-  const { canManage, isAdmin } = useAuth();
+  const { canManage } = useAuth();
+  const { fetchNotifications } = useNotifications();
+  const { items: products, loading, archived, switchTab, refresh: fetchProducts, page, setPage, pages } =
+    useCatalog(productService, search, filterLowStock);
+  const categoryOptions = withCurrent(categories, editingProduct?.category);
+  const supplierOptions = withCurrent(suppliers, editingProduct?.supplier);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -36,38 +47,13 @@ const Products = () => {
     if (lowStockParam === 'true') {
       setFilterLowStock(true);
     }
-    fetchCategories();
-    fetchSuppliers();
-  }, []);
-
-  useEffect(() => {
-    fetchProducts();
-  }, [search, filterLowStock]);
-
-  const fetchProducts = async () => {
-    try {
-      setLoading(true);
-      const params = { search, limit: 100 };
-      if (filterLowStock) {
-        params.lowStock = 'true';
-      }
-      const res = await productService.getAll(params);
-      setProducts(res.data || []);
-    } catch (error) {
-      toast.error('Failed to load products');
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [searchParams]);
 
   const fetchCategories = async () => {
     try {
       setLoadingCategories(true);
       const res = await categoryService.getAll();
       setCategories(res.data || []);
-      if (!res.data || res.data.length === 0) {
-        toast.error('No categories found. Please create a category first.', { duration: 4000 });
-      }
     } catch (error) {
       console.error('Failed to load categories', error);
       toast.error('Failed to load categories');
@@ -81,26 +67,11 @@ const Products = () => {
       setLoadingSuppliers(true);
       const res = await supplierService.getAll();
       setSuppliers(res.data || []);
-      if (!res.data || res.data.length === 0) {
-        toast.error('No suppliers found. Please create a supplier first.', { duration: 4000 });
-      }
     } catch (error) {
       console.error('Failed to load suppliers', error);
       toast.error('Failed to load suppliers');
     } finally {
       setLoadingSuppliers(false);
-    }
-  };
-
-  const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this product?')) return;
-
-    try {
-      await productService.delete(id);
-      toast.success('Product deleted successfully');
-      fetchProducts();
-    } catch (error) {
-      toast.error('Failed to delete product');
     }
   };
 
@@ -139,7 +110,7 @@ const Products = () => {
       fetchCategories();
       fetchSuppliers();
     } catch (error) {
-      if (editingProduct && error.response?.status === 409) {
+      if (editingProduct && error.response?.data?.code === 'STALE_PRODUCT') {
         setConflict(true);
         return;
       }
@@ -168,6 +139,12 @@ const Products = () => {
     setReloading(true);
     try {
       const { data } = await productService.getById(editingProduct._id);
+      if (data.isArchived) {
+        toast.error('This product has been archived.');
+        setIsModalOpen(false);
+        fetchProducts();
+        return;
+      }
       setEditingProduct(data);
       setConflict(false);
       fetchProducts();
@@ -215,7 +192,7 @@ const Products = () => {
             <p className="text-gray-600 dark:text-gray-400 mt-1">Manage your inventory products</p>
           </div>
         </div>
-        {canManage && (
+        {canManage && !archived && (
           <button 
             onClick={handleOpenAddModal}
             className="btn-primary flex items-center space-x-2 hover:scale-105 transition-transform"
@@ -226,6 +203,8 @@ const Products = () => {
         )}
       </div>
 
+      {canManage && <ArchiveTabs archived={archived} onChange={switchTab} />}
+
       {/* Search and Filters */}
       <div className="flex flex-col sm:flex-row gap-4">
         <div className="relative flex-1">
@@ -234,12 +213,12 @@ const Products = () => {
             type="text"
             placeholder="Search products by name, SKU, or description..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             className="input-field pl-10"
           />
         </div>
-        <button
-          onClick={() => setFilterLowStock(!filterLowStock)}
+        {!archived && <button
+          onClick={() => { setFilterLowStock(!filterLowStock); setPage(1); }}
           className={`flex items-center space-x-2 px-4 py-2 rounded-lg transition-colors ${
             filterLowStock
               ? 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-400 border-2 border-yellow-400'
@@ -248,12 +227,12 @@ const Products = () => {
         >
           <FiAlertTriangle size={18} />
           <span>Low Stock Only</span>
-        </button>
+        </button>}
       </div>
 
       {/* Products Table */}
       <Table
-        headers={['Name', 'Category', 'Supplier', 'Quantity', 'Status', 'Actions']}
+        headers={['Name', 'Category', 'Supplier', 'Quantity', archived ? 'Archived by / date' : 'Status', 'Actions']}
         data={products}
         loading={loading}
         renderRow={(product) => (
@@ -275,7 +254,7 @@ const Products = () => {
             <td className="px-6 py-4 whitespace-nowrap text-gray-700 dark:text-gray-300">
               {product.quantity} {product.unit}
             </td>
-            <td className="px-6 py-4 whitespace-nowrap">
+            {archived ? <ArchiveInfo item={product} /> : <td className="px-6 py-4 whitespace-nowrap">
               {product.quantity === 0 ? (
                 <span className="px-2 py-1 text-xs font-semibold rounded-full bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-400">
                   Out of Stock
@@ -290,10 +269,10 @@ const Products = () => {
                   In Stock
                 </span>
               )}
-            </td>
+            </td>}
             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
               <div className="flex items-center space-x-3">
-                <button
+                {!archived && <button
                   onClick={() => openStockModal(product)}
                   className="flex items-center space-x-1 px-3 py-1 bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400 rounded-lg hover:bg-primary-100 dark:hover:bg-primary-900/50 transition-colors"
                   title="Update Stock"
@@ -304,9 +283,8 @@ const Products = () => {
                     <FiTrendingDown size={16} />
                   )}
                   <span className="text-xs font-medium">Stock</span>
-                </button>
-                {canManage && (
-                  <>
+                </button>}
+                {!archived && canManage && (
                     <button
                       onClick={() => openEditModal(product)}
                       className="p-2 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition-colors"
@@ -314,21 +292,24 @@ const Products = () => {
                     >
                       <FiEdit size={18} />
                     </button>
-                    {isAdmin && (<button
-                      onClick={() => handleDelete(product._id)}
-                      className="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors"
-                      title="Delete Product"
-                    >
-                      <FiTrash2 size={18} />
-                    </button>)}
-                  </>
                 )}
+                <ArchiveActions item={product} service={productService} onChange={() => {
+                  fetchProducts();
+                  fetchNotifications();
+                }} />
               </div>
             </td>
           </tr>
         )}
-        emptyMessage="No products found"
+        emptyMessage={archived ? 'No archived products found' : 'No products found'}
       />
+      {pages > 1 && (
+        <div className="flex justify-end items-center gap-3 text-gray-700 dark:text-gray-200">
+          <button className="btn-secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+          {page} / {pages}
+          <button className="btn-secondary" disabled={page === pages} onClick={() => setPage(page + 1)}>Next</button>
+        </div>
+      )}
 
       {/* Add/Edit Product Modal */}
       <Modal
@@ -412,7 +393,7 @@ const Products = () => {
                   <div className="animate-spin rounded-full h-5 w-5 border-t-2 border-b-2 border-primary-600"></div>
                   <span className="ml-2 text-sm text-gray-500">Loading categories...</span>
                 </div>
-              ) : categories.length === 0 ? (
+              ) : categoryOptions.length === 0 ? (
                 <div className="space-y-2">
                   <select name="category" required className="input-field border-red-300 dark:border-red-600" disabled>
                     <option value="">No categories available</option>
@@ -439,7 +420,7 @@ const Products = () => {
               ) : (
                 <select name="category" required className="input-field" defaultValue={editingProduct?.category?._id}>
                   <option value="">Select category</option>
-                  {categories.map((cat) => (
+                  {categoryOptions.map((cat) => (
                     <option key={cat._id} value={cat._id}>
                       {cat.name}
                     </option>
@@ -456,7 +437,7 @@ const Products = () => {
                   <div className="animate-spin rounded-full h-5 w-5 border-t-2 border-b-2 border-primary-600"></div>
                   <span className="ml-2 text-sm text-gray-500">Loading suppliers...</span>
                 </div>
-              ) : suppliers.length === 0 ? (
+              ) : supplierOptions.length === 0 ? (
                 <div className="space-y-2">
                   <select name="supplier" required className="input-field border-red-300 dark:border-red-600" disabled>
                     <option value="">No suppliers available</option>
@@ -483,7 +464,7 @@ const Products = () => {
               ) : (
                 <select name="supplier" required className="input-field" defaultValue={editingProduct?.supplier?._id}>
                   <option value="">Select supplier</option>
-                  {suppliers.map((sup) => (
+                  {supplierOptions.map((sup) => (
                     <option key={sup._id} value={sup._id}>
                       {sup.name}
                     </option>

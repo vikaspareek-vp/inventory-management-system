@@ -21,6 +21,10 @@ export const productService = {
     return response.data;
   },
 
+  archive: async (id) => (await api.patch(`/products/${id}/archive`)).data,
+
+  restore: async (id) => (await api.patch(`/products/${id}/restore`)).data,
+
   delete: async (id) => {
     const response = await api.delete(`/products/${id}`);
     return response.data;

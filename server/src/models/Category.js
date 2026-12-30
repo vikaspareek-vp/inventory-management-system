@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { archiveFields } from './archiveFields.js';
 
 /**
  * Category Schema
@@ -6,6 +7,7 @@ import mongoose from 'mongoose';
  */
 const CategorySchema = new mongoose.Schema(
   {
+    ...archiveFields,
     name: {
       type: String,
       required: [true, 'Please provide a category name'],

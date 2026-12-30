@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
-import { FiPlus, FiEdit, FiTrash2, FiTag } from 'react-icons/fi';
+import { useState } from 'react';
+import { FiPlus, FiEdit, FiTag } from 'react-icons/fi';
+import { ArchiveActions, ArchiveInfo, ArchiveTabs, useCatalog } from '../components/ArchiveControls';
 import Table from '../components/Table';
 import Modal from '../components/Modal';
 import { categoryService } from '../services/categoryService';
@@ -7,39 +8,10 @@ import { useAuth } from '../contexts/AuthContext';
 import toast from 'react-hot-toast';
 
 const Categories = () => {
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { items: categories, loading, archived, switchTab, refresh: fetchCategories } = useCatalog(categoryService);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
   const { canManage } = useAuth();
-
-  useEffect(() => {
-    fetchCategories();
-  }, []);
-
-  const fetchCategories = async () => {
-    try {
-      setLoading(true);
-      const res = await categoryService.getAll();
-      setCategories(res.data || []);
-    } catch (error) {
-      toast.error('Failed to load categories');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this category?')) return;
-
-    try {
-      await categoryService.delete(id);
-      toast.success('Category deleted successfully');
-      fetchCategories();
-    } catch (error) {
-      toast.error('Failed to delete category');
-    }
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -77,7 +49,7 @@ const Categories = () => {
             <p className="text-gray-600 dark:text-gray-400 mt-1">Manage product categories</p>
           </div>
         </div>
-        {canManage && (
+        {canManage && !archived && (
           <button 
             onClick={() => setIsModalOpen(true)} 
             className="btn-primary flex items-center space-x-2 hover:scale-105 transition-transform"
@@ -88,8 +60,10 @@ const Categories = () => {
         )}
       </div>
 
+      {canManage && <ArchiveTabs archived={archived} onChange={switchTab} />}
+
       <Table
-        headers={['Name', 'Description', 'Created', 'Actions']}
+        headers={['Name', 'Description', 'Created', ...(archived ? ['Archived by / date'] : []), 'Actions']}
         data={categories}
         loading={loading}
         renderRow={(category) => (
@@ -103,10 +77,11 @@ const Categories = () => {
             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
               {new Date(category.createdAt).toLocaleDateString()}
             </td>
+            {archived && <ArchiveInfo item={category} />}
             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
               {canManage && (
                 <div className="flex items-center space-x-2">
-                  <button
+                  {!archived && <button
                     onClick={() => {
                       setEditingCategory(category);
                       setIsModalOpen(true);
@@ -115,20 +90,14 @@ const Categories = () => {
                     title="Edit Category"
                   >
                     <FiEdit size={18} />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(category._id)}
-                    className="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors"
-                    title="Delete Category"
-                  >
-                    <FiTrash2 size={18} />
-                  </button>
+                  </button>}
+                  <ArchiveActions item={category} service={categoryService} onChange={fetchCategories} />
                 </div>
               )}
             </td>
           </tr>
         )}
-        emptyMessage="No categories found"
+        emptyMessage={archived ? 'No archived categories' : 'No categories found'}
       />
 
       <Modal

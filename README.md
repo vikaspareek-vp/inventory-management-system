@@ -118,7 +118,15 @@ Open [the web app](http://localhost:5173) or use the local URL printed by Vite.
 
 As Manager, create a product and note its starting quantity. Sign in as Staff and add five units. Check that the product quantity increased by five and review the movement in **Inventory Logs**. Admins can review account activity separately in **User Management**.
 
-To test rollback, set `MONGODB_TEST_URI` to a dedicated test replica set and run `node --test stock.test.js` from `server/`. The suite creates and drops a temporary database. It skips the stock tests if the variable is unset.
+## Archive and restore
+
+Managers and admins can archive and restore products, categories and suppliers. Use the **Archived** tab to see who archived a record and when. Records created before this feature are active by default.
+
+- Products must have zero stock to be archived. Restore a product before editing it or changing its stock. Archived products stay in inventory history and leave active stock counts and alerts.
+- Archived categories and suppliers remain visible on existing products. New assignments require an active record.
+- Only admins can permanently delete archived records. Inventory history blocks product deletion. Any product, including an archived one, blocks deletion of its category and supplier.
+
+To test these rules and rollback, set `MONGODB_TEST_URI` to a dedicated test replica set and run `node --test` from `server/`. The stock and archive suites create and drop temporary databases. They skip if the variable is unset.
 
 ## API reference
 
@@ -135,13 +143,17 @@ PUT    /api/auth/profile
 PUT    /api/auth/change-password
 ```
 
+Product, category and supplier lists return active records by default. Append `?archived=true` to list archived records. Each archived record includes a `deleteBlocked` reason or `null`.
+
 ### Products
 
 ```text
 GET    /api/products
 GET    /api/products/:id
 POST   /api/products
-PUT    /api/products/:id
+PATCH  /api/products/:id
+PATCH  /api/products/:id/archive
+PATCH  /api/products/:id/restore
 DELETE /api/products/:id
 PUT    /api/products/:id/stock
 ```
@@ -152,6 +164,8 @@ PUT    /api/products/:id/stock
 GET    /api/categories
 POST   /api/categories
 PUT    /api/categories/:id
+PATCH  /api/categories/:id/archive
+PATCH  /api/categories/:id/restore
 DELETE /api/categories/:id
 ```
 
@@ -161,13 +175,16 @@ DELETE /api/categories/:id
 GET    /api/suppliers
 POST   /api/suppliers
 PUT    /api/suppliers/:id
+PATCH  /api/suppliers/:id/archive
+PATCH  /api/suppliers/:id/restore
 DELETE /api/suppliers/:id
 ```
 
 ### Inventory
 
 ```text
-GET    /api/inventory
+GET    /api/inventory/logs
+GET    /api/inventory/report
 ```
 
 ## Production build

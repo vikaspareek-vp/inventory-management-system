@@ -1,3 +1,5 @@
+import { archiveDetails, archiveFilter } from './archiveController.js';
+import { active } from '../models/archiveFields.js';
 import { record } from '../models/Activity.js';
 import Supplier from '../models/Supplier.js';
 
@@ -8,11 +10,12 @@ import Supplier from '../models/Supplier.js';
  */
 export const getSuppliers = async (req, res, next) => {
   try {
-    const suppliers = await Supplier.find().sort({ name: 1 });
+    const filter = archiveFilter(req);
+    const suppliers = await Supplier.find(filter).sort({ name: 1 });
     res.json({
       success: true,
       count: suppliers.length,
-      data: suppliers,
+      data: filter.isArchived === true ? await archiveDetails(Supplier, suppliers) : suppliers,
     });
   } catch (error) {
     next(error);
@@ -39,14 +42,18 @@ export const getSupplier = async (req, res, next) => {
   }
 };
 
+function supplierFields({ name, contact, email, phone, address }) {
+  return { name, contact, email, phone, address };
+}
+
 /**
  * @desc    Create supplier
  * @route   POST /api/suppliers
- * @access  Private (Admin only)
+ * @access  Private (Management)
  */
 export const createSupplier = async (req, res, next) => {
   try {
-    const supplier = await Supplier.create(req.body);
+    const supplier = await Supplier.create(supplierFields(req.body));
     await record(req.user, 'Added supplier', supplier);
     res.status(201).json({
       success: true,
@@ -60,47 +67,26 @@ export const createSupplier = async (req, res, next) => {
 /**
  * @desc    Update supplier
  * @route   PUT /api/suppliers/:id
- * @access  Private (Admin only)
+ * @access  Private (Management)
  */
 export const updateSupplier = async (req, res, next) => {
   try {
-    let supplier = await Supplier.findById(req.params.id);
+    const supplier = await Supplier.findOneAndUpdate(
+      { _id: req.params.id, ...active },
+      { $set: supplierFields(req.body) },
+      { new: true, runValidators: true }
+    );
     if (!supplier) {
+      if (await Supplier.exists({ _id: req.params.id })) {
+        return res.status(409).json({ message: 'Restore this supplier before editing.' });
+      }
       return res.status(404).json({ message: 'Supplier not found' });
     }
-
-    supplier = await Supplier.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
-    });
     await record(req.user, 'Updated supplier', supplier);
 
     res.json({
       success: true,
       data: supplier,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-/**
- * @desc    Delete supplier
- * @route   DELETE /api/suppliers/:id
- * @access  Private (Admin only)
- */
-export const deleteSupplier = async (req, res, next) => {
-  try {
-    const supplier = await Supplier.findById(req.params.id);
-    if (!supplier) {
-      return res.status(404).json({ message: 'Supplier not found' });
-    }
-
-    await supplier.deleteOne();
-    await record(req.user, 'Deleted supplier', supplier);
-    res.json({
-      success: true,
-      message: 'Supplier deleted successfully',
     });
   } catch (error) {
     next(error);

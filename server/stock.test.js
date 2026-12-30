@@ -6,8 +6,8 @@ import mongoose from 'mongoose';
 import Product from './src/models/Product.js';
 import InventoryLog from './src/models/InventoryLog.js';
 import Activity from './src/models/Activity.js';
-import './src/models/Category.js';
-import './src/models/Supplier.js';
+import Category from './src/models/Category.js';
+import Supplier from './src/models/Supplier.js';
 import './src/models/User.js';
 import { createProduct, updateProduct, updateStock } from './src/controllers/productController.js';
 import { getInventoryReport } from './src/controllers/inventoryController.js';
@@ -48,8 +48,10 @@ test('stock movements and reports', { skip: !uri && 'Set MONGODB_TEST_URI' }, as
   await once(server, 'listening');
   t.after(() => server.close());
   const base = 'http://127.0.0.1:' + server.address().port;
+  const category = (await Category.create({ name: 'Accessories' }))._id;
+  const supplier = (await Supplier.create({ name: 'Vendor' }))._id;
   const product = await Product.create({
-    name: 'Widget', category: id(), supplier: id(), quantity: 7, price: 10,
+    name: 'Widget', category, supplier, quantity: 7, price: 10,
   });
 
   async function change(type, quantity) {
@@ -137,7 +139,7 @@ test('stock movements and reports', { skip: !uri && 'Set MONGODB_TEST_URI' }, as
     const response = await fetch(base + '/products', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, category: id(), supplier: id(), quantity }),
+      body: JSON.stringify({ name, category, supplier, quantity }),
     });
     return [response.status, await response.json()];
   }

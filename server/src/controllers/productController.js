@@ -1,4 +1,8 @@
 import mongoose from 'mongoose';
+import Category from '../models/Category.js';
+import Supplier from '../models/Supplier.js';
+import { active } from '../models/archiveFields.js';
+import { archiveDetails, archiveFilter } from './archiveController.js';
 import { record } from '../models/Activity.js';
 import Product from '../models/Product.js';
 import InventoryLog from '../models/InventoryLog.js';
@@ -13,7 +17,7 @@ export const getProducts = async (req, res, next) => {
     const { search, category, supplier, lowStock, page = 1, limit = 10 } = req.query;
 
     // Build query
-    const query = {};
+    const query = { ...archiveFilter(req) };
 
     if (search) {
       query.$or = [
@@ -31,7 +35,7 @@ export const getProducts = async (req, res, next) => {
       query.supplier = supplier;
     }
 
-    if (lowStock === 'true') {
+    if (query.isArchived !== true && lowStock === 'true') {
       // Find products where quantity <= lowStockThreshold
       const products = await Product.find(query).populate('category supplier');
       const lowStockProducts = products.filter((p) => p.quantity <= p.lowStockThreshold);
@@ -46,8 +50,7 @@ export const getProducts = async (req, res, next) => {
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
     const products = await Product.find(query)
-      .populate('category', 'name')
-      .populate('supplier', 'name')
+      .populate('category supplier', 'name isArchived')
       .skip(skip)
       .limit(parseInt(limit))
       .sort({ createdAt: -1 });
@@ -60,7 +63,7 @@ export const getProducts = async (req, res, next) => {
       total,
       page: parseInt(page),
       pages: Math.ceil(total / parseInt(limit)),
-      data: products,
+      data: query.isArchived === true ? await archiveDetails(Product, products) : products,
     });
   } catch (error) {
     next(error);
@@ -75,8 +78,8 @@ export const getProducts = async (req, res, next) => {
 export const getProduct = async (req, res, next) => {
   try {
     const product = await Product.findById(req.params.id)
-      .populate('category', 'name')
-      .populate('supplier', 'name contact email');
+      .populate('category', 'name isArchived')
+      .populate('supplier', 'name contact email isArchived');
 
     if (!product) {
       return res.status(404).json({ message: 'Product not found' });
@@ -91,15 +94,37 @@ export const getProduct = async (req, res, next) => {
   }
 };
 
+// Write each new reference so a concurrent archive conflicts with assignment.
+// A read alone could pass on a stale transaction snapshot.
+async function validateAssignments(fields, session) {
+  for (const [field, Model] of [['category', Category], ['supplier', Supplier]]) {
+    if (!Object.hasOwn(fields, field)) continue;
+    const id = fields[field];
+    if (!mongoose.isObjectIdOrHexString(id)) {
+      throw Object.assign(new Error('Invalid ' + field), { statusCode: 400 });
+    }
+    const { matchedCount } = await Model.updateOne(
+      { _id: id, ...active }, { $inc: { __v: 1 } }, { session, timestamps: false }
+    );
+    if (!matchedCount) {
+      throw Object.assign(new Error('Choose an active ' + field + '.'), { statusCode: 400 });
+    }
+  }
+}
+
 /**
  * @desc    Create new product
  * @route   POST /api/products
- * @access  Private (Admin only)
+ * @access  Private (Management)
  */
 export const createProduct = async (req, res, next) => {
   try {
     const product = await mongoose.connection.transaction(async session => {
-      const [created] = await Product.create([req.body], { session });
+      const fields = Object.fromEntries(Object.entries(req.body).filter(
+        ([field]) => editableFields.has(field) || field === 'quantity'
+      ));
+      await validateAssignments(fields, session);
+      const [created] = await Product.create([fields], { session });
 
       // The initial balance is already stored on the product.
       if (created.quantity > 0) {
@@ -148,47 +173,28 @@ export const updateProduct = async (req, res, next) => {
     if (!fields.length || fields.some(field => !editableFields.has(field))) {
       return res.status(400).json({ message: 'Provide editable product details only. Use a stock movement to change quantity.' });
     }
-    const product = await Product.findOneAndUpdate(
-      { _id: req.params.id, __v },
-      { $set: changes, $inc: { __v: 1 } },
-      { new: true, runValidators: true }
-    ).populate('category', 'name').populate('supplier', 'name');
+    const product = await mongoose.connection.transaction(async session => {
+      const updated = await Product.findOneAndUpdate(
+        { _id: req.params.id, __v, ...active },
+        { $set: changes, $inc: { __v: 1 } },
+        { new: true, runValidators: true, session }
+      );
+      if (!updated) return null;
+      await validateAssignments(changes, session);
+      await record(req.user, 'Updated product', updated, session);
+      return updated;
+    });
     if (!product) {
-      if (!await Product.exists({ _id: req.params.id })) {
-        return res.status(404).json({ message: 'Product not found' });
-      }
-      return res.status(409).json({ message: 'This product has changed. Reload the latest details before saving.' });
+      const current = await Product.findById(req.params.id).select('isArchived');
+      if (!current) return res.status(404).json({ message: 'Product not found' });
+      if (current.isArchived) return res.status(409).json({ message: 'Restore this product before editing.' });
+      return res.status(409).json({ code: 'STALE_PRODUCT', message: 'This product has changed. Reload the latest details before saving.' });
     }
-    await record(req.user, 'Updated product', product);
+    await product.populate('category supplier', 'name isArchived');
 
     res.json({
       success: true,
       data: product,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-/**
- * @desc    Delete product
- * @route   DELETE /api/products/:id
- * @access  Private (Admin only)
- */
-export const deleteProduct = async (req, res, next) => {
-  try {
-    const product = await Product.findById(req.params.id);
-
-    if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
-    }
-
-    await product.deleteOne();
-    await record(req.user, 'Deleted product', product);
-
-    res.json({
-      success: true,
-      message: 'Product deleted successfully',
     });
   } catch (error) {
     next(error);
@@ -223,7 +229,7 @@ export const updateStock = async (req, res, next) => {
     // The driver can retry this callback. Only send a response after commit.
     const product = await mongoose.connection.transaction(async session => {
       const updated = await Product.findOneAndUpdate(
-        { _id: req.params.id, quantity: balance },
+        { _id: req.params.id, quantity: balance, ...active },
         { $inc: { quantity: delta } },
         { new: true, session },
       );
@@ -244,9 +250,9 @@ export const updateStock = async (req, res, next) => {
       return updated;
     });
     if (!product) {
-      if (!(await Product.exists({ _id: req.params.id }))) {
-        return res.status(404).json({ message: 'Product not found' });
-      }
+      const current = await Product.findById(req.params.id).select('isArchived');
+      if (!current) return res.status(404).json({ message: 'Product not found' });
+      if (current.isArchived) return res.status(409).json({ message: 'Restore this product before changing stock.' });
       return res.status(400).json({
         message: type === 'remove' ? 'Insufficient stock' : 'Stock quantity is too large',
       });

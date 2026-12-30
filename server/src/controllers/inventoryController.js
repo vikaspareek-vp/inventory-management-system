@@ -1,5 +1,6 @@
 import InventoryLog from '../models/InventoryLog.js';
 import Product from '../models/Product.js';
+import { active } from '../models/archiveFields.js';
 import { validateDateInput } from '../utils/dateValidation.js';
 
 /**
@@ -92,11 +93,8 @@ export const getInventoryReport = async (req, res, next) => {
       startDate = new Date(now.setMonth(now.getMonth() - 1));
     }
 
-    // Get total products
-    const totalProducts = await Product.countDocuments();
-
-    // Get low stock products
-    const allProducts = await Product.find();
+    const allProducts = await Product.find(active);
+    const totalProducts = allProducts.length;
     const lowStockProducts = allProducts.filter((p) => p.quantity <= p.lowStockThreshold);
     const outOfStockProducts = allProducts.filter((p) => p.quantity === 0);
 

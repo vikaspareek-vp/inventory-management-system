@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
-import { FiPlus, FiEdit, FiTrash2, FiTruck } from 'react-icons/fi';
+import { useState } from 'react';
+import { FiPlus, FiEdit, FiTruck } from 'react-icons/fi';
+import { ArchiveActions, ArchiveInfo, ArchiveTabs, useCatalog } from '../components/ArchiveControls';
 import Table from '../components/Table';
 import Modal from '../components/Modal';
 import { supplierService } from '../services/supplierService';
@@ -7,39 +8,10 @@ import { useAuth } from '../contexts/AuthContext';
 import toast from 'react-hot-toast';
 
 const Suppliers = () => {
-  const [suppliers, setSuppliers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { items: suppliers, loading, archived, switchTab, refresh: fetchSuppliers } = useCatalog(supplierService);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState(null);
   const { canManage } = useAuth();
-
-  useEffect(() => {
-    fetchSuppliers();
-  }, []);
-
-  const fetchSuppliers = async () => {
-    try {
-      setLoading(true);
-      const res = await supplierService.getAll();
-      setSuppliers(res.data || []);
-    } catch (error) {
-      toast.error('Failed to load suppliers');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this supplier?')) return;
-
-    try {
-      await supplierService.delete(id);
-      toast.success('Supplier deleted successfully');
-      fetchSuppliers();
-    } catch (error) {
-      toast.error('Failed to delete supplier');
-    }
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -80,7 +52,7 @@ const Suppliers = () => {
             <p className="text-gray-600 dark:text-gray-400 mt-1">Manage your suppliers</p>
           </div>
         </div>
-        {canManage && (
+        {canManage && !archived && (
           <button 
             onClick={() => setIsModalOpen(true)} 
             className="btn-primary flex items-center space-x-2 hover:scale-105 transition-transform"
@@ -91,8 +63,10 @@ const Suppliers = () => {
         )}
       </div>
 
+      {canManage && <ArchiveTabs archived={archived} onChange={switchTab} />}
+
       <Table
-        headers={['Name', 'Contact', 'Email', 'Phone', 'Actions']}
+        headers={['Name', 'Contact', 'Email', 'Phone', ...(archived ? ['Archived by / date'] : []), 'Actions']}
         data={suppliers}
         loading={loading}
         renderRow={(supplier) => (
@@ -109,10 +83,11 @@ const Suppliers = () => {
             <td className="px-6 py-4 whitespace-nowrap text-gray-700 dark:text-gray-300">
               {supplier.phone || '—'}
             </td>
+            {archived && <ArchiveInfo item={supplier} />}
             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
               {canManage && (
                 <div className="flex items-center space-x-2">
-                  <button
+                  {!archived && <button
                     onClick={() => {
                       setEditingSupplier(supplier);
                       setIsModalOpen(true);
@@ -121,20 +96,14 @@ const Suppliers = () => {
                     title="Edit Supplier"
                   >
                     <FiEdit size={18} />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(supplier._id)}
-                    className="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors"
-                    title="Delete Supplier"
-                  >
-                    <FiTrash2 size={18} />
-                  </button>
+                  </button>}
+                  <ArchiveActions item={supplier} service={supplierService} onChange={fetchSuppliers} />
                 </div>
               )}
             </td>
           </tr>
         )}
-        emptyMessage="No suppliers found"
+        emptyMessage={archived ? 'No archived suppliers' : 'No suppliers found'}
       />
 
       <Modal

@@ -1,3 +1,5 @@
+import { archiveDetails, archiveFilter } from './archiveController.js';
+import { active } from '../models/archiveFields.js';
 import { record } from '../models/Activity.js';
 import Category from '../models/Category.js';
 
@@ -8,11 +10,12 @@ import Category from '../models/Category.js';
  */
 export const getCategories = async (req, res, next) => {
   try {
-    const categories = await Category.find().sort({ name: 1 });
+    const filter = archiveFilter(req);
+    const categories = await Category.find(filter).sort({ name: 1 });
     res.json({
       success: true,
       count: categories.length,
-      data: categories,
+      data: filter.isArchived === true ? await archiveDetails(Category, categories) : categories,
     });
   } catch (error) {
     next(error);
@@ -39,14 +42,18 @@ export const getCategory = async (req, res, next) => {
   }
 };
 
+function categoryFields({ name, description }) {
+  return { name, description };
+}
+
 /**
  * @desc    Create category
  * @route   POST /api/categories
- * @access  Private (Admin only)
+ * @access  Private (Management)
  */
 export const createCategory = async (req, res, next) => {
   try {
-    const category = await Category.create(req.body);
+    const category = await Category.create(categoryFields(req.body));
     await record(req.user, 'Added category', category);
     res.status(201).json({
       success: true,
@@ -60,47 +67,26 @@ export const createCategory = async (req, res, next) => {
 /**
  * @desc    Update category
  * @route   PUT /api/categories/:id
- * @access  Private (Admin only)
+ * @access  Private (Management)
  */
 export const updateCategory = async (req, res, next) => {
   try {
-    let category = await Category.findById(req.params.id);
+    const category = await Category.findOneAndUpdate(
+      { _id: req.params.id, ...active },
+      { $set: categoryFields(req.body) },
+      { new: true, runValidators: true }
+    );
     if (!category) {
+      if (await Category.exists({ _id: req.params.id })) {
+        return res.status(409).json({ message: 'Restore this category before editing.' });
+      }
       return res.status(404).json({ message: 'Category not found' });
     }
-
-    category = await Category.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
-    });
     await record(req.user, 'Updated category', category);
 
     res.json({
       success: true,
       data: category,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-/**
- * @desc    Delete category
- * @route   DELETE /api/categories/:id
- * @access  Private (Admin only)
- */
-export const deleteCategory = async (req, res, next) => {
-  try {
-    const category = await Category.findById(req.params.id);
-    if (!category) {
-      return res.status(404).json({ message: 'Category not found' });
-    }
-
-    await category.deleteOne();
-    await record(req.user, 'Deleted category', category);
-    res.json({
-      success: true,
-      message: 'Category deleted successfully',
     });
   } catch (error) {
     next(error);

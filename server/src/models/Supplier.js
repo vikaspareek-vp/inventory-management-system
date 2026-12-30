@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { archiveFields } from './archiveFields.js';
 
 /**
  * Supplier Schema
@@ -6,6 +7,7 @@ import mongoose from 'mongoose';
  */
 const SupplierSchema = new mongoose.Schema(
   {
+    ...archiveFields,
     name: {
       type: String,
       required: [true, 'Please provide a supplier name'],

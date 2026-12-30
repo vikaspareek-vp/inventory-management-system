@@ -1,8 +1,8 @@
 import api from './api';
 
 export const supplierService = {
-  getAll: async () => {
-    const response = await api.get('/suppliers');
+  getAll: async (params = {}) => {
+    const response = await api.get('/suppliers', { params });
     return response.data;
   },
 
@@ -20,6 +20,10 @@ export const supplierService = {
     const response = await api.put(`/suppliers/${id}`, supplierData);
     return response.data;
   },
+
+  archive: async (id) => (await api.patch(`/suppliers/${id}/archive`)).data,
+
+  restore: async (id) => (await api.patch(`/suppliers/${id}/restore`)).data,
 
   delete: async (id) => {
     const response = await api.delete(`/suppliers/${id}`);
