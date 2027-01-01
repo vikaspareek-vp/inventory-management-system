@@ -21,6 +21,7 @@ test('login diagnostics are opt-in and report only safe fields on completion', a
   const previous = {
     LOGIN_DIAGNOSTICS: process.env.LOGIN_DIAGNOSTICS,
     JWT_SECRET: process.env.JWT_SECRET,
+    RENDER_INSTANCE_ID: process.env.RENDER_INSTANCE_ID,
   };
   t.after(() => {
     for (const name of Object.keys(previous)) {
@@ -29,12 +30,18 @@ test('login diagnostics are opt-in and report only safe fields on completion', a
     }
   });
   process.env.JWT_SECRET = randomBytes(32).toString('hex');
+  process.env.RENDER_INSTANCE_ID = 'test-instance-1';
   const limiter = { points: 5, get: async () => null };
+  const requestHeaders = {
+    'rndr-id': 'abc12345-6789',
+    'x-forwarded-for': '::ffff:192.0.2.1, 198.41.128.1',
+  };
   const req = {
     ip: '192.0.2.1', ips: ['192.0.2.1', '198.41.128.1'],
+    socket: { remoteAddress: '10.0.0.1' },
     body: { email: 'sample@example.org', password: 'test-only-password' },
     app: { locals: { loginLimits: { pair: limiter, ip: limiter } } },
-    get: name => name === 'rndr-id' ? 'abc12345-6789' : undefined,
+    get: name => requestHeaders[name],
   };
   const log = t.mock.method(console, 'log', () => {});
   async function complete(status) {
@@ -66,22 +73,48 @@ test('login diagnostics are opt-in and report only safe fields on completion', a
   process.env.LOGIN_DIAGNOSTICS = 'true';
   await complete(401);
   await complete(429);
-  req.get = () => req.body.email;
+  process.env.RENDER_INSTANCE_ID = 'test-instance-2';
+  requestHeaders['rndr-id'] = req.body.email;
+  requestHeaders['x-forwarded-for'] = '192.0.2.2, '.repeat(7) + req.body.email + ', 2001:db8::1';
+  req.ip = '2001:db8::1';
+  req.ips = [req.ip];
   await complete(200);
-  assert.equal(log.mock.callCount(), 3);
+  delete process.env.RENDER_INSTANCE_ID;
+  delete requestHeaders['x-forwarded-for'];
+  req.ips = [];
+  req.socket.remoteAddress = req.ip;
+  await complete(200);
+  assert.equal(log.mock.callCount(), 4);
   const entries = log.mock.calls.map(({ arguments: args }) => {
     assert.equal(args[0], 'LOGIN_DIAGNOSTIC');
     const entry = JSON.parse(args[1]);
     assert.deepEqual(Object.keys(entry).sort(),
-      ['accountIpId', 'clientId', 'proxyCount', 'requestId', 'retryAfter', 'status', 'timestamp']);
+      ['accountIpId', 'clientId', 'forwardedCount', 'forwardedIds', 'instanceId', 'ipVersion',
+        'proxyCount', 'requestId', 'retryAfter', 'socketId', 'status', 'timestamp']);
     assert.match(entry.clientId, /^[0-9a-f]{12}$/);
     assert.match(entry.accountIpId, /^[0-9a-f]{12}$/);
-    assert.equal(entry.proxyCount, 2);
+    assert.match(entry.socketId, /^[0-9a-f]{12}$/);
+    for (const id of [entry.instanceId, ...entry.forwardedIds]) {
+      if (id !== null) assert.match(id, /^[0-9a-f]{12}$/);
+    }
     assert.ok(Number.isFinite(Date.parse(entry.timestamp)));
     return entry;
   });
-  assert.deepEqual(entries.map(e => e.status), [401, 429, 200]);
-  assert.deepEqual(entries.map(e => e.retryAfter), [null, '900', null]);
+  assert.deepEqual(entries.map(e => e.status), [401, 429, 200, 200]);
+  assert.deepEqual(entries.map(e => e.retryAfter), [null, '900', null, null]);
+  assert.deepEqual(entries.map(e => e.ipVersion), ['IPv4', 'IPv4', 'IPv6', 'IPv6']);
+  assert.deepEqual(entries.map(e => e.proxyCount), [2, 2, 1, 0]);
+  assert.deepEqual(entries.map(e => e.forwardedCount), [2, 2, 9, 0]);
+  assert.equal(entries[0].forwardedIds[0], entries[0].clientId);
+  assert.notEqual(entries[0].forwardedIds[1], entries[0].clientId);
+  assert.equal(entries[2].forwardedIds.length, 8);
+  assert.deepEqual(entries[2].forwardedIds.slice(-2), [null, entries[2].clientId]);
+  assert.deepEqual(entries[3].forwardedIds, []);
+  assert.equal(entries[3].socketId, entries[3].clientId);
+  assert.ok(entries[0].instanceId && entries[2].instanceId);
+  assert.equal(entries[0].instanceId, entries[1].instanceId);
+  assert.notEqual(entries[0].instanceId, entries[2].instanceId);
+  assert.equal(entries[3].instanceId, null);
   assert.equal(entries[0].requestId, 'abc12345-6789');
   assert.equal(entries[2].requestId, null);
   assert.equal(entries[0].clientId, entries[1].clientId);

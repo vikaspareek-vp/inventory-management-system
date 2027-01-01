@@ -30,12 +30,29 @@ function logLoginOnFinish(req, res, ipKey, pairKey) {
   const id = req.get('rndr-id');
   const requestId = /^[a-zA-Z0-9-]{8,64}$/.test(id ?? '') ? id : null;
   const proxyCount = req.ips.length;
+  const ipVersion = ipaddr.process(req.ip).kind() === 'ipv4' ? 'IPv4' : 'IPv6';
+  // Use the same normalization and digest as clientId so matching hops are visible.
+  function addressId(address) {
+    if (!address || address.length > 64 || !ipaddr.isValid(address)) return null;
+    return key(ipaddr.process(address).toString()).slice(0, 12);
+  }
+  // Forwarded values are untrusted. Bound the work and preserve the nearest hops in order.
+  const forwarded = (req.get('x-forwarded-for') || '').split(',').map(s => s.trim()).filter(Boolean);
+  const forwardedIds = forwarded.slice(-8).map(addressId);
+  const socketId = addressId(req.socket?.remoteAddress);
+  const instance = process.env.RENDER_INSTANCE_ID;
+  const instanceId = instance ? key('instance', instance).slice(0, 12) : null;
   res.once('finish', () => {
     console.log('LOGIN_DIAGNOSTIC', JSON.stringify({
       requestId,
       clientId: ipKey.slice(0, 12),
       accountIpId: pairKey.slice(0, 12),
       proxyCount,
+      ipVersion,
+      forwardedCount: forwarded.length,
+      forwardedIds,
+      socketId,
+      instanceId,
       status: res.statusCode,
       retryAfter: res.getHeader('Retry-After') ?? null,
       timestamp: new Date().toISOString(),
