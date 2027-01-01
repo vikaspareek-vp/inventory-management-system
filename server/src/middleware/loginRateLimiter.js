@@ -25,6 +25,24 @@ function key(...parts) {
     .update(JSON.stringify(['login-attempts', ...parts])).digest('hex');
 }
 
+function logLoginOnFinish(req, res, ipKey, pairKey) {
+  // Keep only short counter identifiers and a bounded Render trace ID.
+  const id = req.get('rndr-id');
+  const requestId = /^[a-zA-Z0-9-]{8,64}$/.test(id ?? '') ? id : null;
+  const proxyCount = req.ips.length;
+  res.once('finish', () => {
+    console.log('LOGIN_DIAGNOSTIC', JSON.stringify({
+      requestId,
+      clientId: ipKey.slice(0, 12),
+      accountIpId: pairKey.slice(0, 12),
+      proxyCount,
+      status: res.statusCode,
+      retryAfter: res.getHeader('Retry-After') ?? null,
+      timestamp: new Date().toISOString(),
+    }));
+  });
+}
+
 async function blockedFor(limiter, id) {
   const record = await limiter.get(id);
   if (!record || record.remainingPoints > 0) return 0;
@@ -69,6 +87,9 @@ export async function checkLoginLimit(req, res, next) {
     const address = ipaddr.process(req.ip).toString();
     const pairKey = key(address, req.body.email);
     const ipKey = key(address);
+    if (process.env.LOGIN_DIAGNOSTICS === 'true') {
+      logLoginOnFinish(req, res, ipKey, pairKey);
+    }
     const waits = await Promise.all([blockedFor(pair, pairKey), blockedFor(ip, ipKey)]);
     const wait = Math.max(...waits);
     if (wait > 0) return tooMany(res, wait);

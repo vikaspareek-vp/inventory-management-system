@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import express from 'express';
 import mongoose from 'mongoose';
 import { trustRenderProxy } from './src/config/renderProxy.js';
-import { createLoginLimits } from './src/middleware/loginRateLimiter.js';
+import { checkLoginLimit, createLoginLimits } from './src/middleware/loginRateLimiter.js';
 import User from './src/models/User.js';
 import auth from './src/routes/authRoutes.js';
 
@@ -15,6 +15,77 @@ test('Render trust stops at the client and ignores extra forwarded addresses', (
   assert.equal(trustRenderProxy('2606:4700::1', 1), true);
   assert.equal(trustRenderProxy('192.0.2.2', 1), false);
   assert.equal(trustRenderProxy('198.41.128.1', 2), false);
+});
+
+test('login diagnostics are opt-in and report only safe fields on completion', async t => {
+  const previous = {
+    LOGIN_DIAGNOSTICS: process.env.LOGIN_DIAGNOSTICS,
+    JWT_SECRET: process.env.JWT_SECRET,
+  };
+  t.after(() => {
+    for (const name of Object.keys(previous)) {
+      if (previous[name] === undefined) delete process.env[name];
+      else process.env[name] = previous[name];
+    }
+  });
+  process.env.JWT_SECRET = randomBytes(32).toString('hex');
+  const limiter = { points: 5, get: async () => null };
+  const req = {
+    ip: '192.0.2.1', ips: ['192.0.2.1', '198.41.128.1'],
+    body: { email: 'sample@example.org', password: 'test-only-password' },
+    app: { locals: { loginLimits: { pair: limiter, ip: limiter } } },
+    get: name => name === 'rndr-id' ? 'abc12345-6789' : undefined,
+  };
+  const log = t.mock.method(console, 'log', () => {});
+  async function complete(status) {
+    const res = new EventEmitter();
+    const headers = new Map();
+    res.set = (name, value) => headers.set(name, value);
+    res.getHeader = name => headers.get(name);
+    res.status = code => { res.statusCode = code; return res; };
+    res.json = () => {};
+    limiter.get = async () => status === 429
+      ? { remainingPoints: 0, consumedPoints: 6, msBeforeNext: 899500 }
+      : null;
+    const before = log.mock.callCount();
+    let passed = false;
+    await checkLoginLimit(req, res, err => {
+      if (err) throw err;
+      passed = true;
+    });
+    assert.equal(passed, status !== 429);
+    assert.equal(log.mock.callCount(), before);
+    if (passed) res.statusCode = status;
+    res.emit('finish');
+  }
+  delete process.env.LOGIN_DIAGNOSTICS;
+  await complete(200);
+  process.env.LOGIN_DIAGNOSTICS = 'false';
+  await complete(401);
+  assert.equal(log.mock.callCount(), 0);
+  process.env.LOGIN_DIAGNOSTICS = 'true';
+  await complete(401);
+  await complete(429);
+  req.get = () => req.body.email;
+  await complete(200);
+  assert.equal(log.mock.callCount(), 3);
+  const entries = log.mock.calls.map(({ arguments: args }) => {
+    assert.equal(args[0], 'LOGIN_DIAGNOSTIC');
+    const entry = JSON.parse(args[1]);
+    assert.deepEqual(Object.keys(entry).sort(),
+      ['accountIpId', 'clientId', 'proxyCount', 'requestId', 'retryAfter', 'status', 'timestamp']);
+    assert.match(entry.clientId, /^[0-9a-f]{12}$/);
+    assert.match(entry.accountIpId, /^[0-9a-f]{12}$/);
+    assert.equal(entry.proxyCount, 2);
+    assert.ok(Number.isFinite(Date.parse(entry.timestamp)));
+    return entry;
+  });
+  assert.deepEqual(entries.map(e => e.status), [401, 429, 200]);
+  assert.deepEqual(entries.map(e => e.retryAfter), [null, '900', null]);
+  assert.equal(entries[0].requestId, 'abc12345-6789');
+  assert.equal(entries[2].requestId, null);
+  assert.equal(entries[0].clientId, entries[1].clientId);
+  assert.equal(entries[0].accountIpId, entries[1].accountIpId);
 });
 
 const uri = process.env.MONGODB_TEST_URI;

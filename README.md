@@ -169,6 +169,8 @@ Blocked requests return HTTP 429 with `code: LOGIN_RATE_LIMITED`, a readable mes
 
 The API initializes the unique and expiry indexes before listening. Outside Render it uses the direct connection IP. On Render, `src/config/renderProxy.js` trusts the immediate proxy and checks the next hop against [Cloudflare's published networks](https://www.cloudflare.com/ips/). Review this configuration if the proxy chain or published networks change.
 
+To troubleshoot login limits, temporarily set `LOGIN_DIAGNOSTICS=true` on the API service and filter the server logs for `LOGIN_DIAGNOSTIC`. Compare `clientId` (IP counter) and `accountIpId` (email and IP counter) across requests from the same account and network. Each entry includes the Render request ID when available, proxy count, HTTP status, retry delay in seconds and timestamp. The IDs are shortened keyed digests. Remove the setting or set it to `false` after testing. Diagnostics are off by default.
+
 ```text
 GET    /api/auth/users
 POST   /api/auth/users
