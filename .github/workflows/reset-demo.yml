@@ -1,0 +1,35 @@
+name: Restore demo inventory
+
+on:
+  schedule:
+    - cron: '30 18 * * *' # 00:00 Asia/Kolkata
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/reset-demo.yml'] # Verify the connection only
+
+permissions:
+  id-token: write
+
+concurrency:
+  group: demo-inventory-reset
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    if: github.repository_id == '1377529848' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Wake the API and authenticate this workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          api=https://inventory-management-system-hymj.onrender.com/api
+          curl -fsS --max-time 90 --retry 2 "$api/health" > /dev/null
+          token=$(curl -fsS --max-time 20 \
+            -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=inventory-demo-reset-1377529848" | jq -er '.value')
+          echo "::add-mask::$token"
+          curl -fsS --max-time 40 --retry 2 --retry-delay 10 -X POST \
+            -H "Authorization: Bearer $token" "$api/demo/reset" | jq -e '. | select(.status)'
