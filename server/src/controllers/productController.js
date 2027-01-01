@@ -36,9 +36,9 @@ export const getProducts = async (req, res, next) => {
     }
 
     if (query.isArchived !== true && lowStock === 'true') {
-      // Find products where quantity <= lowStockThreshold
+      // Out-of-stock items have a separate count on the dashboard.
       const products = await Product.find(query).populate('category supplier', '-archivedBy');
-      const lowStockProducts = products.filter((p) => p.quantity <= p.lowStockThreshold);
+      const lowStockProducts = products.filter((p) => p.quantity > 0 && p.quantity <= p.lowStockThreshold);
       return res.json({
         success: true,
         count: lowStockProducts.length,

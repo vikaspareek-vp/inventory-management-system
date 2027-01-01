@@ -14,6 +14,8 @@ Anyone can try this personal project. Choose a role below and sign in with the l
 
 These accounts share sample inventory. You can explore the controls, but demo users cannot change passwords, edit profiles or manage accounts. The demo Admin can view demo accounts and their public activity.
 
+**The shared inventory resets daily at midnight India time.** Changes by all users, including private administrators, are temporary. Use sample data only. GitHub may start the scheduled job a little late.
+
 ## 🚀 Features
 
 - **Dashboard and reports** show inventory statistics and charts.
@@ -128,6 +130,25 @@ Open [the web app](http://localhost:5173) or use the local URL printed by Vite.
 
 As Manager, create a product and note its starting quantity. Sign in as Staff and add five units. Check that the product quantity increased by five and review the movement in **Inventory Logs**. Admins can review account activity separately in **User Management**.
 
+## Daily demo reset
+
+The public demo starts with 40 active electronics products, 8 categories and 10 fictional suppliers. Of those products, 28 are in stock, 8 are low and 4 are out of stock. The archive contains another 5 products, 2 categories and 2 suppliers. Each reset generates 190 dated movements for the past 30 days and 54 inventory activity entries. The dashboard and reports calculate values from those records.
+
+The reset replaces the complete contents of `products`, `categories`, `suppliers`, `inventorylogs` and `activities` in one transaction. User accounts, passwords, roles and account history stay intact. See `server/src/data/sampleInventory.js` for the catalog and `server/src/data/buildDemo.js` for the stock history.
+
+Only use a dedicated demo database. After configuring one active demo account per role, the following one-time command from `server/` writes a private MongoDB Extended JSON backup outside the repository and immediately replaces the five collections. Use an existing private directory. Never commit the backup.
+
+```sh
+node src/resetDemo.js --activate /absolute/path/to/private-backup-directory
+```
+
+GitHub Actions runs **Restore demo inventory** at 18:30 UTC. The workflow requests a short-lived GitHub identity token. Render checks the signature, issuer, audience, repository, owner, workflow, branch and event before accepting the request. MongoDB credentials stay on Render. The database also needs the activation record in `demo_reset_state`. A fork cannot reset this deployment.
+
+- A push that changes the workflow checks connectivity without replacing data.
+- To restore the sample immediately, use **Actions → Restore demo inventory → Run workflow** on `main`. A manual run replaces the shared inventory even if it already reset today.
+- To pause resets, disable the workflow in Actions or set `enabled` to `false` on the `inventory` record in `demo_reset_state`. Check Actions for missed runs after long periods of repository inactivity.
+- For a different deployment, update the workflow API host and repository ID and the identity checks in `server/src/routes/demoReset.js` together.
+
 ## Archive and restore
 
 Managers and admins can archive and restore products, categories and suppliers. Use the **Archived** tab to see who archived a record and when. Records created before this feature are active by default.
@@ -136,7 +157,7 @@ Managers and admins can archive and restore products, categories and suppliers. 
 - Archived categories and suppliers remain visible on existing products. New assignments require an active record.
 - Only admins can permanently delete archived records. Inventory history blocks product deletion. Any product, including an archived one, blocks deletion of its category and supplier.
 
-To test these rules and rollback, set `MONGODB_TEST_URI` to a dedicated test replica set and run `node --test` from `server/`. The stock, archive and demo suites create and drop temporary databases. They skip if the variable is unset.
+To test these rules and rollback, set `MONGODB_TEST_URI` to a dedicated test replica set and run `node --test` from `server/`. The stock, archive, demo account and reset integration suites create and drop temporary databases. They skip if the variable is unset.
 
 ## API reference
 

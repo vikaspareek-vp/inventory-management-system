@@ -3,6 +3,12 @@ import Product from '../models/Product.js';
 import { active } from '../models/archiveFields.js';
 import { validateDateInput } from '../utils/dateValidation.js';
 
+const dayMs = 86400000;
+const indiaOffsetMs = 330 * 60000;
+function startOfDay(date) {
+  return new Date(Math.floor((date.getTime() + indiaOffsetMs) / dayMs) * dayMs - indiaOffsetMs);
+}
+
 function logUser(viewer) {
   return { path: 'user', select: 'name status', match: viewer?.isDemo ? { isDemo: true } : {} };
 }
@@ -57,8 +63,8 @@ export const getInventoryLogs = async (req, res, next) => {
 
     if (startDate || endDate) {
       query.createdAt = {};
-      if (startDate) query.createdAt.$gte = new Date(startDate);
-      if (endDate) query.createdAt.$lte = new Date(endDate);
+      if (startDate) query.createdAt.$gte = startOfDay(new Date(startDate));
+      if (endDate) query.createdAt.$lt = new Date(startOfDay(new Date(endDate)).getTime() + dayMs);
     }
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
@@ -68,7 +74,7 @@ export const getInventoryLogs = async (req, res, next) => {
       .populate(logUser(req.user))
       .skip(skip)
       .limit(parseInt(limit))
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1, _id: -1 });
 
     const total = await InventoryLog.countDocuments(query);
 
@@ -94,20 +100,14 @@ export const getInventoryReport = async (req, res, next) => {
   try {
     const { period = 'month' } = req.query; // 'day', 'week', 'month'
 
-    // Calculate date range
+    // Align Today with the India-time reset and use rolling 7/30-day windows.
     const now = new Date();
-    let startDate;
-    if (period === 'day') {
-      startDate = new Date(now.setHours(0, 0, 0, 0));
-    } else if (period === 'week') {
-      startDate = new Date(now.setDate(now.getDate() - 7));
-    } else {
-      startDate = new Date(now.setMonth(now.getMonth() - 1));
-    }
+    const startDate = period === 'day' ? startOfDay(now)
+      : new Date(now.getTime() - (period === 'week' ? 7 : 30) * dayMs);
 
     const allProducts = await Product.find(active);
     const totalProducts = allProducts.length;
-    const lowStockProducts = allProducts.filter((p) => p.quantity <= p.lowStockThreshold);
+    const lowStockProducts = allProducts.filter((p) => p.quantity > 0 && p.quantity <= p.lowStockThreshold);
     const outOfStockProducts = allProducts.filter((p) => p.quantity === 0);
 
     // Get recent inventory movements

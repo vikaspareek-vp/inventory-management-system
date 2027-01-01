@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { FiFilter, FiFileText, FiRefreshCw } from 'react-icons/fi';
 import Table from '../components/Table';
 import DateInput from '../components/DateInput';
@@ -9,6 +9,9 @@ import toast from 'react-hot-toast';
 const Inventory = () => {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(0);
+  const requestId = useRef(0);
   const [filters, setFilters] = useState({
     type: '',
     startDate: '',
@@ -17,9 +20,15 @@ const Inventory = () => {
 
   useEffect(() => {
     fetchLogs();
-  }, [filters]);
+  }, [filters, page]);
+
+  function filterBy(field, value) {
+    setPage(1);
+    setFilters(current => ({ ...current, [field]: value }));
+  }
 
   const fetchLogs = async () => {
+    const current = ++requestId.current;
     try {
       setLoading(true);
       
@@ -33,17 +42,21 @@ const Inventory = () => {
         return;
       }
       
-      const params = {};
+      const params = { page };
       if (filters.type) params.type = filters.type;
       if (filters.startDate) params.startDate = filters.startDate;
       if (filters.endDate) params.endDate = filters.endDate;
 
       const res = await inventoryService.getLogs(params);
+      if (requestId.current !== current) return;
+      if (page > 1 && page > res.pages) return setPage(1);
+      setPages(res.pages);
       setLogs(res.data || []);
     } catch (error) {
+      if (requestId.current !== current) return;
       toast.error('Failed to load inventory logs');
     } finally {
-      setLoading(false);
+      if (requestId.current === current) setLoading(false);
     }
   };
 
@@ -103,7 +116,7 @@ const Inventory = () => {
             </label>
             <select
               value={filters.type}
-              onChange={(e) => setFilters({ ...filters, type: e.target.value })}
+              onChange={(e) => filterBy('type', e.target.value)}
               className="input-field"
             >
               <option value="">All Types</option>
@@ -116,14 +129,14 @@ const Inventory = () => {
             <DateInput
               label="Start Date"
               value={filters.startDate}
-              onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
+              onChange={(e) => filterBy('startDate', e.target.value)}
             />
           </div>
           <div>
             <DateInput
               label="End Date"
               value={filters.endDate}
-              onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
+              onChange={(e) => filterBy('endDate', e.target.value)}
             />
           </div>
         </div>
@@ -154,7 +167,7 @@ const Inventory = () => {
               {log.actorRole && <small className="block capitalize">{log.actorRole}</small>}
             </td>
             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-              {new Date(log.createdAt).toLocaleString()}
+              {new Date(log.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}
             </td>
             <td className="px-6 py-4 text-gray-700 dark:text-gray-300">
               {log.reason || '—'}
@@ -163,6 +176,15 @@ const Inventory = () => {
         )}
         emptyMessage="No inventory logs found"
       />
+      {pages > 1 && (
+        <nav aria-label="Inventory log pages" className="flex items-center justify-between gap-2">
+          <button className="btn-secondary disabled:opacity-50" disabled={loading || page === 1}
+            onClick={() => setPage(page - 1)}>Previous</button>
+          <span className="text-sm dark:text-gray-200">Page {page} of {pages}</span>
+          <button className="btn-secondary disabled:opacity-50" disabled={loading || page >= pages}
+            onClick={() => setPage(page + 1)}>Next</button>
+        </nav>
+      )}
     </div>
   );
 };
