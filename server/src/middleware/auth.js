@@ -41,7 +41,12 @@ export const authenticate = async (req, res, next) => {
 // Only the authenticated database record can grant account write access.
 export const blockDemo = (req, res, next) => {
   if (req.user.isDemo !== false) {
-    return res.status(403).json({ success: false, code: 'DEMO_ACCOUNT_RESTRICTED' });
+    // Older clients display the API message directly instead of mapping the code.
+    return res.status(403).json({
+      success: false,
+      code: 'DEMO_ACCOUNT_RESTRICTED',
+      message: 'This action is blocked for demo accounts.',
+    });
   }
   next();
 };

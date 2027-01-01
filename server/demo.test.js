@@ -14,6 +14,11 @@ import inventory from './src/routes/inventoryRoutes.js';
 import categories from './src/routes/categoryRoutes.js';
 
 const uri = process.env.MONGODB_TEST_URI;
+const demoRestriction = {
+  success: false,
+  code: 'DEMO_ACCOUNT_RESTRICTED',
+  message: 'This action is blocked for demo accounts.',
+};
 test('shared accounts and private administration', { skip: !uri && 'Set MONGODB_TEST_URI' }, async t => {
   process.env.JWT_SECRET = randomBytes(32).toString('hex');
   const dbName = 'demo_test_' + new mongoose.Types.ObjectId();
@@ -71,7 +76,7 @@ test('shared accounts and private administration', { skip: !uri && 'Set MONGODB_
         const result = await request('PUT', path, current.token, {
           name: 'Changed', currentPassword: password, newPassword: 'Changed123', isDemo: false,
         }, 403);
-        assert.equal(result.code, 'DEMO_ACCOUNT_RESTRICTED');
+        assert.deepEqual(result, demoRestriction);
       }
       assert.equal((await login(user.email)).name, user.name);
     }
@@ -84,7 +89,7 @@ test('shared accounts and private administration', { skip: !uri && 'Set MONGODB_
       const result = await request(action === 'create' ? 'POST' : 'PATCH',
         action === 'create' ? '/auth/users' : '/auth/users/' + staff.id, demo.token,
         { action, password, isDemo: false }, 403);
-      assert.equal(result.code, 'DEMO_ACCOUNT_RESTRICTED');
+      assert.deepEqual(result, demoRestriction);
     }
     assert.equal(await User.countDocuments(), 4);
     assert.equal((await User.findById(staff.id)).status, 'active');
