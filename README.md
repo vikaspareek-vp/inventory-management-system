@@ -168,9 +168,13 @@ Login counts failed attempts in two 15-minute windows. After five failures for o
 
 Blocked requests return HTTP 429 with `code: LOGIN_RATE_LIMITED`, a readable message, and seconds remaining in both `Retry-After` and `retryAfter`. Retrying during a block does not extend it. The API stores keyed digests and expiring counters in MongoDB's `login_attempts` collection, which is independent of inventory resets.
 
-The API initializes the unique and expiry indexes before listening. Outside Render it uses the direct connection IP. On Render, `src/config/renderProxy.js` trusts the immediate proxy and checks the next hop against [Cloudflare's published networks](https://www.cloudflare.com/ips/). Review this configuration if the proxy chain or published networks change.
+The API initializes the unique and expiry indexes before listening. Outside Render it uses the direct connection IP. On Render, `src/config/renderProxy.js` checks the end of the forwarded address list. For the observed public route, the last three entries must be a unicast visitor, an address in [Cloudflare's published networks](https://www.cloudflare.com/ips/) and a private IPv4 hop. Earlier entries are ignored. If present, `CF-Connecting-IP` must agree with the visitor address. Other chains use Express's shorter trust rule, which stops at the private hop if one is present.
+
+This assumes the immediate local or private peer is trusted and Render controls the end of the forwarded chain. Keep untrusted services off the API's [private network](https://render.com/docs/private-network). Private address ranges alone cannot establish ownership. Visitors sharing a public IP still share the IP counter.
 
 To troubleshoot login limits, temporarily set `LOGIN_DIAGNOSTICS=true` on the API service and filter the server logs for `LOGIN_DIAGNOSTIC`. Compare `clientId` (IP counter) and `accountIpId` (email and IP counter) across requests from the same account and network. Each entry includes the Render request ID when available, proxy count, HTTP status, retry delay in seconds and timestamp. The IDs are shortened keyed digests. Remove the setting or set it to `false` after testing. Diagnostics are off by default.
+
+For the three-address route, verify that `clientId` matches the unicast entry in `forwardedIds` and stays the same when only the Cloudflare or private address rotates. If it matches the private entry, review the ingress configuration before changing trust rules.
 
 ```text
 GET    /api/auth/users

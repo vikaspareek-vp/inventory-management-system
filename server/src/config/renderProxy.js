@@ -1,7 +1,6 @@
 import ipaddr from 'ipaddr.js';
 
-// Render terminates public traffic at its load balancer, optionally preceded
-// by Cloudflare. Trust only the immediate peer and a verified Cloudflare hop.
+// Cloudflare edge ranges used by Render's public ingress.
 // Source: https://www.cloudflare.com/ips-v4 and https://www.cloudflare.com/ips-v6
 const edgeNetworks = [
   '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22',
@@ -25,7 +24,37 @@ export function classifyAddress(address) {
 }
 
 export function trustRenderProxy(address, hop) {
-  if (hop === 0) return true;
+  if (hop === 0) return ['private', 'uniqueLocal', 'loopback'].includes(classifyAddress(address));
   if (hop !== 1 || !ipaddr.isValid(address)) return false;
   return isCloudflare(ipaddr.process(address));
+}
+
+export function configureRenderProxy(app) {
+  app.set('trust proxy', trustRenderProxy);
+  app.use((req, res, next) => {
+    // Express's trust callback sees only one hop at a time. Check the complete
+    // suffix before accepting an additional internal hop on Render.
+    const header = req.get('x-forwarded-for');
+    if (!header || !trustRenderProxy(req.socket.remoteAddress, 0)) return next();
+    const chain = header.split(',').slice(-3).map(value => value.trim());
+    const [client, edge, internal] = chain;
+    if (chain.length !== 3 || classifyAddress(internal) !== 'private' ||
+        classifyAddress(edge) !== 'cloudflare' || classifyAddress(client) !== 'unicast') {
+      return next();
+    }
+    // A conflicting Cloudflare header is a reason to keep Express's fallback.
+    const connectingIp = req.get('cf-connecting-ip');
+    if (connectingIp !== undefined && (classifyAddress(connectingIp) !== 'unicast' ||
+        ipaddr.process(connectingIp).toString() !== ipaddr.process(client).toString())) {
+      return next();
+    }
+
+    // Keep the original headers intact for diagnostics. Never follow a prefix
+    // supplied before the address appended by Cloudflare.
+    Object.defineProperties(req, {
+      ip: { value: client, configurable: true },
+      ips: { value: chain, configurable: true },
+    });
+    next();
+  });
 }

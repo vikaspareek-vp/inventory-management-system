@@ -4,18 +4,48 @@ import { randomBytes } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import express from 'express';
 import mongoose from 'mongoose';
-import { classifyAddress, trustRenderProxy } from './src/config/renderProxy.js';
+import { classifyAddress, configureRenderProxy, trustRenderProxy } from './src/config/renderProxy.js';
+import { frontendCors } from './src/config/frontendCors.js';
 import { checkLoginLimit, createLoginLimits } from './src/middleware/loginRateLimiter.js';
 import User from './src/models/User.js';
 import auth from './src/routes/authRoutes.js';
 
 test('Render trust stops at the client and ignores extra forwarded addresses', () => {
   assert.equal(trustRenderProxy('10.0.0.1', 0), true);
+  assert.equal(trustRenderProxy('8.8.8.8', 0), false);
   assert.equal(trustRenderProxy('198.41.128.1', 1), true);
   assert.equal(trustRenderProxy('2606:4700::1', 1), true);
   assert.equal(trustRenderProxy('192.0.2.2', 1), false);
   assert.equal(trustRenderProxy('10.0.0.1', 1), false);
   assert.equal(trustRenderProxy('198.41.128.1', 2), false);
+});
+
+test('Render selects the visitor only through the expected proxy chain', async t => {
+  const app = express();
+  configureRenderProxy(app);
+  app.get('/', (req, res) => res.json({ ip: req.ip, ips: req.ips }));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  async function resolve(chain, connectingIp) {
+    const headers = chain ? { 'X-Forwarded-For': chain } : {};
+    if (connectingIp) headers['CF-Connecting-IP'] = connectingIp;
+    const result = await fetch('http://127.0.0.1:' + server.address().port, { headers });
+    return result.json();
+  }
+  const hops = ['8.8.8.8', '198.41.128.1', '10.0.1.5'];
+  assert.deepEqual(await resolve(hops.join(', ')), { ip: hops[0], ips: hops });
+  assert.equal((await resolve(hops.join(', '), '::ffff:8.8.8.8')).ip, hops[0]);
+  assert.equal((await resolve(hops.join(', '), '8.8.4.4')).ip, hops[2]);
+  assert.deepEqual(await resolve('192.0.2.1, ' + hops.join(', ')), { ip: hops[0], ips: hops });
+  const v6 = '2001:4860:4860::8888';
+  assert.equal((await resolve(v6 + ', 2606:4700::1, 172.16.0.5')).ip, v6);
+  assert.equal((await resolve('8.8.8.8, 198.41.128.1')).ip, '8.8.8.8');
+  assert.equal((await resolve('8.8.8.8, 10.0.1.5')).ip, '10.0.1.5');
+  assert.equal((await resolve('8.8.8.8, 192.0.2.2, 10.0.1.5')).ip, '10.0.1.5');
+  assert.equal((await resolve('unknown, 198.41.128.1, 10.0.1.5')).ip, '10.0.1.5');
+  assert.equal((await resolve('8.8.8.8, 198.41.128.1, 10.0.1.5, 10.0.1.6')).ip, '10.0.1.6');
+  assert.equal((await resolve()).ip, '127.0.0.1');
 });
 
 test('login diagnostics classify forwarded network ranges without granting trust', () => {
@@ -151,7 +181,9 @@ test('login throttling with isolated MongoDB counters', { skip: !uri && 'Set MON
     }
   });
   const app = express();
-  app.set('trust proxy', trustRenderProxy);
+  configureRenderProxy(app);
+  const origin = 'https://app.example.org';
+  app.use(frontendCors(origin));
   app.locals.loginLimits = await createLoginLimits(db);
   app.use(express.json(), auth);
   const server = app.listen(0, '127.0.0.1');
@@ -166,11 +198,13 @@ test('login throttling with isolated MongoDB counters', { skip: !uri && 'Set MON
   const ip = { key: /^ip:/ };
   const login = async (body, address = '192.0.2.1') => {
     const res = await fetch('http://127.0.0.1:' + server.address().port + '/login', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': address },
+      method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json', 'X-Forwarded-For': address },
       body: JSON.stringify(body),
     });
     const result = await res.json();
     if (res.status === 429) {
+      assert.equal(res.headers.get('access-control-allow-origin'), origin);
+      assert.equal(res.headers.get('access-control-expose-headers'), 'Retry-After');
       assert.equal(result.code, 'LOGIN_RATE_LIMITED');
       assert.equal(res.headers.get('Retry-After'), String(result.retryAfter));
       assert.match(result.message, /Too many login attempts/);
@@ -180,7 +214,28 @@ test('login throttling with isolated MongoDB counters', { skip: !uri && 'Set MON
   };
   const failure = { email, password: 'wrong' };
 
+  await t.test('15 visitors sharing a demo account retain separate limits across rotating proxies', async () => {
+    const route = (visitor, alternate) => alternate
+      ? '::ffff:8.8.8.' + visitor + ', 172.64.0.5, 10.0.2.2'
+      : '8.8.8.' + visitor + ', 198.41.128.1, 10.0.1.5';
+    for (let visitor = 1; visitor <= 15; visitor++) {
+      assert.equal((await login(failure, route(visitor, false))).status, 401);
+      assert.equal((await login(failure, route(visitor, true))).status, 401);
+    }
+    assert.equal(await counters.countDocuments({ ...ip, points: 2 }), 15);
+    assert.equal(await counters.countDocuments({ ...pair, points: 2 }), 15);
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await login(failure, route(1, i % 2))).status, 401);
+    }
+    const blocked = await login({ email, password }, route(1, true));
+    assert.equal(blocked.status, 429);
+    assert.equal(blocked.result.retryAfter, 900);
+    assert.equal((await login({ email, password }, route(2, true))).status, 200);
+    assert.equal((await login({ email, password }, route(1, false))).status, 429);
+  });
+
   await t.test('malformed requests do not count, success clears only the matching pair', async () => {
+    await counters.deleteMany({});
     assert.equal((await login({ email: ' ', password })).status, 400);
     assert.equal(await counters.countDocuments(), 0);
     assert.equal((await login(failure)).status, 401);

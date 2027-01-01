@@ -2,7 +2,7 @@ import express from 'express';
 import dotenv from 'dotenv';
 import { frontendCors } from './config/frontendCors.js';
 import connectDB from './config/database.js';
-import { trustRenderProxy } from './config/renderProxy.js';
+import { configureRenderProxy } from './config/renderProxy.js';
 import { createLoginLimits } from './middleware/loginRateLimiter.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
@@ -23,7 +23,7 @@ const db = await connectDB();
 
 // Initialize Express app
 const app = express();
-if (process.env.RENDER === 'true') app.set('trust proxy', trustRenderProxy);
+if (process.env.RENDER === 'true') configureRenderProxy(app);
 app.locals.loginLimits = await createLoginLimits(db);
 
 // Middleware
