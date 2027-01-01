@@ -1,6 +1,6 @@
 import express from 'express';
 import dotenv from 'dotenv';
-import cors from 'cors';
+import { frontendCors } from './config/frontendCors.js';
 import connectDB from './config/database.js';
 import { trustRenderProxy } from './config/renderProxy.js';
 import { createLoginLimits } from './middleware/loginRateLimiter.js';
@@ -16,6 +16,7 @@ import { handleDemoReset } from './routes/demoReset.js';
 
 // Load environment variables
 dotenv.config();
+const corsMiddleware = frontendCors(process.env.CLIENT_URL);
 
 // Connect to database
 const db = await connectDB();
@@ -26,7 +27,7 @@ if (process.env.RENDER === 'true') app.set('trust proxy', trustRenderProxy);
 app.locals.loginLimits = await createLoginLimits(db);
 
 // Middleware
-app.use(cors({ exposedHeaders: ['Retry-After'] }));
+app.use(corsMiddleware);
 app.use(express.json()); // Parse JSON bodies
 app.use(express.urlencoded({ extended: true })); // Parse URL-encoded bodies
 

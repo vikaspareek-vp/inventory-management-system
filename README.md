@@ -77,6 +77,7 @@ Create `server/.env` and replace the JWT secret placeholder with the value print
 
 ```dotenv
 PORT=5000
+CLIENT_URL=http://localhost:3000
 MONGODB_URI=mongodb://127.0.0.1:27017/ims_demo?replicaSet=rs0
 JWT_SECRET=replace_with_generated_value
 NODE_ENV=development
@@ -124,7 +125,7 @@ npm install
 npm run dev
 ```
 
-Open [the web app](http://localhost:5173) or use the local URL printed by Vite.
+Open [the web app](http://localhost:3000). If Vite starts on a different port, update `CLIENT_URL` in `server/.env` to match and restart the API.
 
 ## Try a stock update
 
@@ -227,6 +228,13 @@ GET    /api/inventory/report
 ```
 
 ## Production build
+
+Set `CLIENT_URL` on the backend before deploying. The API requires one HTTP or HTTPS frontend origin without a path or wildcard. Browser access uses this exact origin. The frontend's `VITE_API_URL` points in the opposite direction and includes `/api`.
+
+| Service | Variable | Demo value |
+| --- | --- | --- |
+| Render backend | `CLIENT_URL` | `https://inventory-management-system-seven-black.vercel.app` |
+| Vercel frontend | `VITE_API_URL` | `https://inventory-management-system-hymj.onrender.com/api` |
 
 Run `npm run build` in `client/` to generate `client/dist/`. Set `VITE_API_URL` to the deployed API URL before building. Use a separate production database, a fresh JWT secret and unique account passwords.
 
