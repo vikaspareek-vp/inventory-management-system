@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import ipaddr from 'ipaddr.js';
 import { RateLimiterMongo, RateLimiterRes } from 'rate-limiter-flexible';
+import { classifyAddress } from '../config/renderProxy.js';
 
 const windowSeconds = 15 * 60;
 
@@ -38,7 +39,9 @@ function logLoginOnFinish(req, res, ipKey, pairKey) {
   }
   // Forwarded values are untrusted. Bound the work and preserve the nearest hops in order.
   const forwarded = (req.get('x-forwarded-for') || '').split(',').map(s => s.trim()).filter(Boolean);
-  const forwardedIds = forwarded.slice(-8).map(addressId);
+  const nearest = forwarded.slice(-8);
+  const forwardedIds = nearest.map(addressId);
+  const forwardedTypes = nearest.map(classifyAddress);
   const socketId = addressId(req.socket?.remoteAddress);
   const instance = process.env.RENDER_INSTANCE_ID;
   const instanceId = instance ? key('instance', instance).slice(0, 12) : null;
@@ -51,6 +54,7 @@ function logLoginOnFinish(req, res, ipKey, pairKey) {
       ipVersion,
       forwardedCount: forwarded.length,
       forwardedIds,
+      forwardedTypes,
       socketId,
       instanceId,
       status: res.statusCode,

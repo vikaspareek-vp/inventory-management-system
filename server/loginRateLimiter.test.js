@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import express from 'express';
 import mongoose from 'mongoose';
-import { trustRenderProxy } from './src/config/renderProxy.js';
+import { classifyAddress, trustRenderProxy } from './src/config/renderProxy.js';
 import { checkLoginLimit, createLoginLimits } from './src/middleware/loginRateLimiter.js';
 import User from './src/models/User.js';
 import auth from './src/routes/authRoutes.js';
@@ -14,7 +14,18 @@ test('Render trust stops at the client and ignores extra forwarded addresses', (
   assert.equal(trustRenderProxy('198.41.128.1', 1), true);
   assert.equal(trustRenderProxy('2606:4700::1', 1), true);
   assert.equal(trustRenderProxy('192.0.2.2', 1), false);
+  assert.equal(trustRenderProxy('10.0.0.1', 1), false);
   assert.equal(trustRenderProxy('198.41.128.1', 2), false);
+});
+
+test('login diagnostics classify forwarded network ranges without granting trust', () => {
+  assert.equal(classifyAddress('198.41.128.1'), 'cloudflare');
+  assert.equal(classifyAddress('2606:4700::1'), 'cloudflare');
+  assert.equal(classifyAddress('::ffff:10.0.0.2'), 'private');
+  assert.equal(classifyAddress('fc00::1'), 'uniqueLocal');
+  assert.equal(classifyAddress('8.8.8.8'), 'unicast');
+  assert.equal(classifyAddress('127.0.0.1'), 'loopback');
+  assert.equal(classifyAddress('unknown'), 'invalid');
 });
 
 test('login diagnostics are opt-in and report only safe fields on completion', async t => {
@@ -89,7 +100,7 @@ test('login diagnostics are opt-in and report only safe fields on completion', a
     assert.equal(args[0], 'LOGIN_DIAGNOSTIC');
     const entry = JSON.parse(args[1]);
     assert.deepEqual(Object.keys(entry).sort(),
-      ['accountIpId', 'clientId', 'forwardedCount', 'forwardedIds', 'instanceId', 'ipVersion',
+      ['accountIpId', 'clientId', 'forwardedCount', 'forwardedIds', 'forwardedTypes', 'instanceId', 'ipVersion',
         'proxyCount', 'requestId', 'retryAfter', 'socketId', 'status', 'timestamp']);
     assert.match(entry.clientId, /^[0-9a-f]{12}$/);
     assert.match(entry.accountIpId, /^[0-9a-f]{12}$/);
@@ -105,6 +116,11 @@ test('login diagnostics are opt-in and report only safe fields on completion', a
   assert.deepEqual(entries.map(e => e.ipVersion), ['IPv4', 'IPv4', 'IPv6', 'IPv6']);
   assert.deepEqual(entries.map(e => e.proxyCount), [2, 2, 1, 0]);
   assert.deepEqual(entries.map(e => e.forwardedCount), [2, 2, 9, 0]);
+  assert.deepEqual(entries[0].forwardedTypes, ['reserved', 'cloudflare']);
+  assert.deepEqual(entries[1].forwardedTypes, entries[0].forwardedTypes);
+  assert.equal(entries[2].forwardedTypes.length, 8);
+  assert.deepEqual(entries[2].forwardedTypes.slice(-2), ['invalid', 'reserved']);
+  assert.deepEqual(entries[3].forwardedTypes, []);
   assert.equal(entries[0].forwardedIds[0], entries[0].clientId);
   assert.notEqual(entries[0].forwardedIds[1], entries[0].clientId);
   assert.equal(entries[2].forwardedIds.length, 8);

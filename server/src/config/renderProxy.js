@@ -12,10 +12,20 @@ const edgeNetworks = [
   '2a06:98c0::/29', '2c0f:f248::/32',
 ].map(range => ipaddr.parseCIDR(range));
 
+function isCloudflare(ip) {
+  return edgeNetworks.some(([network, prefix]) =>
+    ip.kind() === network.kind() && ip.match(network, prefix));
+}
+
+// Diagnostic labels describe address ranges only, independent of proxy trust.
+export function classifyAddress(address) {
+  if (!address || address.length > 64 || !ipaddr.isValid(address)) return 'invalid';
+  const ip = ipaddr.process(address);
+  return isCloudflare(ip) ? 'cloudflare' : ip.range();
+}
+
 export function trustRenderProxy(address, hop) {
   if (hop === 0) return true;
   if (hop !== 1 || !ipaddr.isValid(address)) return false;
-  const ip = ipaddr.process(address);
-  return edgeNetworks.some(([network, prefix]) =>
-    ip.kind() === network.kind() && ip.match(network, prefix));
+  return isCloudflare(ipaddr.process(address));
 }
