@@ -177,7 +177,7 @@ const Profile = () => {
 
         {!isEditing && (
           <button
-            onClick={() => isDemo ? showDemoRestriction() : setIsEditing(true)}
+            onClick={() => setIsEditing(true)}
             className="btn-primary flex items-center justify-center space-x-2"
           >
             <FiEdit2 size={18} />
@@ -361,7 +361,7 @@ const Profile = () => {
 
           <div className="space-y-2">
             <button
-              onClick={() => isDemo ? showDemoRestriction() : setIsChangingPassword(true)}
+              onClick={() => setIsChangingPassword(true)}
               className="w-full btn-secondary text-left p-3"
             >
               <div className="font-medium">Change Password</div>

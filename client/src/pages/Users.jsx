@@ -30,7 +30,6 @@ export default function Users() {
   useEffect(() => { refresh(); }, []);
 
   function openDialog(action, user) {
-    if (isDemo) return showDemoRestriction();
     setDialog({ action, user });
   }
 
@@ -87,7 +86,7 @@ export default function Users() {
       {!history.length && <p className="p-4">No activity recorded yet</p>}
     </div>
     <Modal isOpen={!!dialog} onClose={() => !busy && setDialog(null)} title={labels[action]}>
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit} noValidate={isDemo} className="space-y-4">
         {user && <p>{user.name} ({user.email})</p>}
         {['create','edit'].includes(action) && <>
           <label className="block">Full name<input className={field} required name="name" defaultValue={user?.name} /></label>
@@ -107,7 +106,9 @@ export default function Users() {
         {['disable','reset','edit'].includes(action) && <p>Saving will end all current sessions for this account.</p>}
         <div className="flex justify-end gap-4">
           <button type="button" disabled={busy} onClick={() => setDialog(null)}>Cancel</button>
-          <button className="btn-primary" disabled={busy}>{action === 'edit' ? 'Save changes' : labels[action]}</button>
+          <button type="submit" className="btn-primary" disabled={busy}>
+            {action === 'create' ? 'Create user' : action === 'edit' ? 'Save changes' : labels[action]}
+          </button>
         </div>
       </form>
     </Modal>
