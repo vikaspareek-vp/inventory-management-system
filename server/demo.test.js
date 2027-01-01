@@ -9,6 +9,7 @@ import Activity from './src/models/Activity.js';
 import InventoryLog from './src/models/InventoryLog.js';
 import Category from './src/models/Category.js';
 import { configureDemo } from './src/configureDemo.js';
+import { createLoginLimits } from './src/middleware/loginRateLimiter.js';
 import auth from './src/routes/authRoutes.js';
 import inventory from './src/routes/inventoryRoutes.js';
 import categories from './src/routes/categoryRoutes.js';
@@ -31,6 +32,7 @@ test('shared accounts and private administration', { skip: !uri && 'Set MONGODB_
     }
   });
   const app = express();
+  app.locals.loginLimits = await createLoginLimits(mongoose.connection.db);
   app.use(express.json());
   app.use('/auth', auth);
   app.use('/inventory', inventory);

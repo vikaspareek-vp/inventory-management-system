@@ -163,6 +163,12 @@ To test these rules and rollback, set `MONGODB_TEST_URI` to a dedicated test rep
 
 ### Authentication
 
+Login counts failed attempts in two 15-minute windows. After five failures for one email and IP address, or 30 failures across an IP address, the next attempt starts a 15-minute block. A successful sign-in clears the matching email and IP counter only. Visitors using the same demo account from other IP addresses can still sign in.
+
+Blocked requests return HTTP 429 with `code: LOGIN_RATE_LIMITED`, a readable message, and seconds remaining in both `Retry-After` and `retryAfter`. Retrying during a block does not extend it. The API stores keyed digests and expiring counters in MongoDB's `login_attempts` collection, which is independent of inventory resets.
+
+The API initializes the unique and expiry indexes before listening. Outside Render it uses the direct connection IP. On Render, `src/config/renderProxy.js` trusts the immediate proxy and checks the next hop against [Cloudflare's published networks](https://www.cloudflare.com/ips/). Review this configuration if the proxy chain or published networks change.
+
 ```text
 GET    /api/auth/users
 POST   /api/auth/users

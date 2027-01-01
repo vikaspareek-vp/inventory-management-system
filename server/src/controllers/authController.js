@@ -7,11 +7,10 @@ const account = ({ _id, name, email, role, status, isDemo, mustChangePassword, c
 
 export async function login(req, res) {
   const { email, password } = req.body;
-  if (typeof email !== 'string' || typeof password !== 'string' || !password)
-    return res.status(400).json({ message: 'Enter email and password' });
   const user = await User.findOne({ email }).select('+password');
   if (!user || user.status !== 'active' || !(await user.matchPassword(password)))
-    return res.status(401).json({ message: 'Invalid credentials or inactive account' });
+    return req.loginAttempts.failed();
+  await req.loginAttempts.succeeded();
   res.json({ success: true, data: { ...account(user), token: generateToken(user.id, user.sessionVersion) } });
 }
 

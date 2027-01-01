@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
+import { RateLimiterMemory } from 'rate-limiter-flexible';
 import { randomBytes } from 'node:crypto';
 import User from './src/models/User.js';
 import routes from './src/routes/authRoutes.js';
@@ -31,6 +32,10 @@ test('account lifecycle with isolated persistence', async t => {
   });
 
   const app = express();
+  app.locals.loginLimits = {
+    pair: new RateLimiterMemory({ points: 5, duration: 900, blockDuration: 900 }),
+    ip: new RateLimiterMemory({ points: 30, duration: 900, blockDuration: 900 }),
+  };
   app.use(express.json(), routes);
   app.get('/report', protect, management, (req,res) => res.json({}));
   const server = app.listen(0, '127.0.0.1');
