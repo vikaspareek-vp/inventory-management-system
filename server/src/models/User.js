@@ -27,6 +27,7 @@ const UserSchema = new mongoose.Schema(
     },
     status: { type: String, enum: ['active','disabled','deleted'], default: 'active' },
     sessionVersion: { type: Number, default: 0 },
+    isDemo: { type: Boolean, required: true, default: false },
     mustChangePassword: { type: Boolean, default: false },
     history: { type: [{
       at: { type: Date, default: Date.now },

@@ -38,6 +38,14 @@ export const authenticate = async (req, res, next) => {
  * Role-based Authorization Middleware
  * Restricts access based on user role (admin only)
  */
+// Only the authenticated database record can grant account write access.
+export const blockDemo = (req, res, next) => {
+  if (req.user.isDemo !== false) {
+    return res.status(403).json({ success: false, code: 'DEMO_ACCOUNT_RESTRICTED' });
+  }
+  next();
+};
+
 export const adminOnly = (req, res, next) => {
   if (req.user && req.user.role === 'admin') {
     next();

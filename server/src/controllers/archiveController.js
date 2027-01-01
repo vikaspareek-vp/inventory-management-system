@@ -26,9 +26,11 @@ async function deletionBlocks(Model, items, session = null) {
   return blocks;
 }
 
-export async function archiveDetails(Model, items) {
+export async function archiveDetails(Model, items, viewer) {
   if (!items.length) return [];
-  await Model.populate(items, { path: 'archivedBy', select: 'name' });
+  await Model.populate(items, {
+    path: 'archivedBy', select: 'name', match: viewer.isDemo ? { isDemo: true } : {},
+  });
   const blocks = await deletionBlocks(Model, items);
   return items.map(item => ({ ...item.toJSON(), deleteBlocked: blocks.get(item.id) ?? null }));
 }

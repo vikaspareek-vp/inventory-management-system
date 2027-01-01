@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { authService } from '../services/authService';
+import { isDemoRestriction } from '../services/demo';
 import { useAuth } from '../contexts/AuthContext';
 
 export default function FirstPassword() {
@@ -16,7 +17,7 @@ export default function FirstPassword() {
       logout();
       toast.success('Password changed. Sign in with your new password.');
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Unable to change password');
+      if (!isDemoRestriction(error)) toast.error(error.response?.data?.message || 'Unable to change password');
       setBusy(false);
     }
   }

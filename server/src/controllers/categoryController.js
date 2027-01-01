@@ -15,7 +15,7 @@ export const getCategories = async (req, res, next) => {
     res.json({
       success: true,
       count: categories.length,
-      data: filter.isArchived === true ? await archiveDetails(Category, categories) : categories,
+      data: filter.isArchived === true ? await archiveDetails(Category, categories, req.user) : categories,
     });
   } catch (error) {
     next(error);
@@ -29,7 +29,7 @@ export const getCategories = async (req, res, next) => {
  */
 export const getCategory = async (req, res, next) => {
   try {
-    const category = await Category.findById(req.params.id);
+    const category = await Category.findById(req.params.id).select(req.user.isDemo ? '-archivedBy' : '');
     if (!category) {
       return res.status(404).json({ message: 'Category not found' });
     }

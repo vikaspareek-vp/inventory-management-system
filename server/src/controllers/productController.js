@@ -37,7 +37,7 @@ export const getProducts = async (req, res, next) => {
 
     if (query.isArchived !== true && lowStock === 'true') {
       // Find products where quantity <= lowStockThreshold
-      const products = await Product.find(query).populate('category supplier');
+      const products = await Product.find(query).populate('category supplier', '-archivedBy');
       const lowStockProducts = products.filter((p) => p.quantity <= p.lowStockThreshold);
       return res.json({
         success: true,
@@ -63,7 +63,7 @@ export const getProducts = async (req, res, next) => {
       total,
       page: parseInt(page),
       pages: Math.ceil(total / parseInt(limit)),
-      data: query.isArchived === true ? await archiveDetails(Product, products) : products,
+      data: query.isArchived === true ? await archiveDetails(Product, products, req.user) : products,
     });
   } catch (error) {
     next(error);
@@ -78,6 +78,7 @@ export const getProducts = async (req, res, next) => {
 export const getProduct = async (req, res, next) => {
   try {
     const product = await Product.findById(req.params.id)
+      .select(req.user.isDemo ? '-archivedBy' : '')
       .populate('category', 'name isArchived')
       .populate('supplier', 'name contact email isArchived');
 

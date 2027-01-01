@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import Modal from '../components/Modal';
 import api from '../services/api';
+import { isDemoRestriction, showDemoRestriction } from '../services/demo';
+import { useAuth } from '../contexts/AuthContext';
 
 const labels = { create: 'Add user', edit: 'Edit', reset: 'Reset password', disable: 'Disable', enable: 'Enable', delete: 'Delete' };
 const field = 'mt-1 block w-full rounded-lg border border-gray-300 bg-white p-2 dark:bg-gray-900 dark:border-gray-600';
 const endpoint = '/auth/users';
 
 export default function Users() {
+  const { isDemo } = useAuth();
   const [users, setUsers] = useState([]);
   const [history, setHistory] = useState([]);
   const [query, setQuery] = useState('');
@@ -26,8 +29,14 @@ export default function Users() {
   }
   useEffect(() => { refresh(); }, []);
 
+  function openDialog(action, user) {
+    if (isDemo) return showDemoRestriction();
+    setDialog({ action, user });
+  }
+
   async function submit(e) {
     e.preventDefault();
+    if (isDemo) return showDemoRestriction();
     const { confirm, ...values } = Object.fromEntries(new FormData(e.currentTarget));
     if (confirm !== values.password) return toast.error('Passwords must match');
     setBusy(true);
@@ -38,7 +47,7 @@ export default function Users() {
       toast.success('Account updated');
       await refresh();
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Could not save changes');
+      if (!isDemoRestriction(error)) toast.error(error.response?.data?.message || 'Could not save changes');
     } finally {
       setBusy(false);
     }
@@ -48,7 +57,7 @@ export default function Users() {
   return <section className="mx-auto max-w-6xl space-y-6 text-gray-900 dark:text-gray-100">
     <div className="flex flex-wrap justify-between gap-3">
       <h1 className="text-2xl font-bold">User management</h1>
-      <button className="btn-primary" onClick={() => setDialog({ action: 'create' })}>+ Add user</button>
+      <button className="btn-primary" onClick={() => openDialog('create')}>+ Add user</button>
     </div>
     <input type="search" aria-label="Search accounts" className={field} value={query}
       placeholder="Search by name, email, role or status" onChange={e => setQuery(e.target.value)} />
@@ -63,7 +72,7 @@ export default function Users() {
         {u.role !== 'admin' && <div className="flex flex-wrap gap-3 text-sm">
           {['edit','reset',u.status === 'active' ? 'disable' : 'enable','delete'].map(key =>
             <button key={key} className={key === 'delete' ? 'text-red-500' : 'text-primary-600 dark:text-primary-400'}
-              onClick={() => setDialog({action:key,user:u})}>{labels[key]}</button>)}
+              onClick={() => openDialog(key, u)}>{labels[key]}</button>)}
         </div>}
       </article>)}
       {!visible.length && <p className="p-5">No matching accounts</p>}
@@ -88,9 +97,11 @@ export default function Users() {
           </select></label>
         </>}
         {['create','reset'].includes(action) && <>
-          <label className="block">Temporary password<input className={field} name="password" type="password" required minLength={8} autoComplete="new-password" /></label>
+          <label className="block">{user?.isDemo ? 'Demo password' : 'Temporary password'}<input className={field} name="password" type="password" required minLength={8} autoComplete="new-password" /></label>
           <label className="block">Confirm password<input className={field} name="confirm" type="password" required minLength={8} autoComplete="new-password" /></label>
-          <p className="text-sm">Use at least 8 characters. The user must replace this password at sign-in.</p>
+          <p className="text-sm">Use at least 8 characters. {user?.isDemo
+            ? 'Demo users cannot change this password.'
+            : 'The user must replace this password at sign-in.'}</p>
         </>}
         {action === 'delete' && <p>Access will end permanently. The email stays reserved and activity history is preserved.</p>}
         {['disable','reset','edit'].includes(action) && <p>Saving will end all current sessions for this account.</p>}

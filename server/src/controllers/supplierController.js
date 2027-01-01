@@ -15,7 +15,7 @@ export const getSuppliers = async (req, res, next) => {
     res.json({
       success: true,
       count: suppliers.length,
-      data: filter.isArchived === true ? await archiveDetails(Supplier, suppliers) : suppliers,
+      data: filter.isArchived === true ? await archiveDetails(Supplier, suppliers, req.user) : suppliers,
     });
   } catch (error) {
     next(error);
@@ -29,7 +29,7 @@ export const getSuppliers = async (req, res, next) => {
  */
 export const getSupplier = async (req, res, next) => {
   try {
-    const supplier = await Supplier.findById(req.params.id);
+    const supplier = await Supplier.findById(req.params.id).select(req.user.isDemo ? '-archivedBy' : '');
     if (!supplier) {
       return res.status(404).json({ message: 'Supplier not found' });
     }

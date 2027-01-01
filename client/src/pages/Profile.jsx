@@ -4,10 +4,11 @@ import {
 } from 'react-icons/fi';
 import { useAuth } from '../contexts/AuthContext';
 import { authService } from '../services/authService';
+import { isDemoRestriction, showDemoRestriction } from '../services/demo';
 import toast from 'react-hot-toast';
 
 const Profile = () => {
-  const { user, updateUser, logout } = useAuth();
+  const { user, updateUser, logout, isDemo } = useAuth();
   const [isEditing, setIsEditing] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -57,6 +58,7 @@ const Profile = () => {
   };
 
   const handleSave = async () => {
+    if (isDemo) return showDemoRestriction();
     try {
       setLoading(true);
 
@@ -74,7 +76,7 @@ const Profile = () => {
         setIsEditing(false);
       }
     } catch (error) {
-      console.error('Failed to update profile:', error);
+      if (isDemoRestriction(error)) return;
 
       toast.error(
         error.response?.data?.message || 'Failed to update profile'
@@ -92,6 +94,7 @@ const Profile = () => {
   };
   // handle changepassword
   const handleChangePassword = async () => {
+    if (isDemo) return showDemoRestriction();
     if (passwordData.newPassword !== passwordData.confirmPassword) {
       toast.error('New passwords do not match');
       return;
@@ -118,7 +121,7 @@ const Profile = () => {
         setIsChangingPassword(false);
       }
     } catch (error) {
-      console.error('Failed to change password:', error);
+      if (isDemoRestriction(error)) return;
 
       toast.error(
         error.response?.data?.message || 'Failed to change password'
@@ -174,7 +177,7 @@ const Profile = () => {
 
         {!isEditing && (
           <button
-            onClick={() => setIsEditing(true)}
+            onClick={() => isDemo ? showDemoRestriction() : setIsEditing(true)}
             className="btn-primary flex items-center justify-center space-x-2"
           >
             <FiEdit2 size={18} />
@@ -358,7 +361,7 @@ const Profile = () => {
 
           <div className="space-y-2">
             <button
-              onClick={() => setIsChangingPassword(true)}
+              onClick={() => isDemo ? showDemoRestriction() : setIsChangingPassword(true)}
               className="w-full btn-secondary text-left p-3"
             >
               <div className="font-medium">Change Password</div>

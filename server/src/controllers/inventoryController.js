@@ -3,6 +3,18 @@ import Product from '../models/Product.js';
 import { active } from '../models/archiveFields.js';
 import { validateDateInput } from '../utils/dateValidation.js';
 
+function logUser(viewer) {
+  return { path: 'user', select: 'name status', match: viewer?.isDemo ? { isDemo: true } : {} };
+}
+
+function visibleLogs(logs, viewer) {
+  if (!viewer?.isDemo) return logs;
+  // Stock movements keep an actor snapshot even when populate hides the user.
+  return logs.map(log => log.user ? log : {
+    ...log.toObject(), actorName: 'Private user', actorRole: undefined,
+  });
+}
+
 /**
  * @desc    Get all inventory logs
  * @route   GET /api/inventory/logs
@@ -53,7 +65,7 @@ export const getInventoryLogs = async (req, res, next) => {
 
     const logs = await InventoryLog.find(query)
       .populate('product', 'name sku')
-      .populate('user', 'name status')
+      .populate(logUser(req.user))
       .skip(skip)
       .limit(parseInt(limit))
       .sort({ createdAt: -1 });
@@ -66,7 +78,7 @@ export const getInventoryLogs = async (req, res, next) => {
       total,
       page: parseInt(page),
       pages: Math.ceil(total / parseInt(limit)),
-      data: logs,
+      data: visibleLogs(logs, req.user),
     });
   } catch (error) {
     next(error);
@@ -103,7 +115,7 @@ export const getInventoryReport = async (req, res, next) => {
       createdAt: { $gte: startDate },
     })
       .populate('product', 'name')
-      .populate('user', 'name status')
+      .populate(logUser(req.user))
       .sort({ createdAt: -1 })
       .limit(10);
 
@@ -153,7 +165,7 @@ export const getInventoryReport = async (req, res, next) => {
           stockRemoved: stockRemoved[0]?.total || 0,
         },
         lowStockProducts: lowStockProducts.slice(0, 10),
-        recentLogs,
+        recentLogs: visibleLogs(recentLogs, req.user),
       },
     });
   } catch (error) {

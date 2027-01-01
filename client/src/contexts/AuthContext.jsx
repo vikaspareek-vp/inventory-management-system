@@ -89,6 +89,7 @@ export const AuthProvider = ({ children }) => {
     canManage: ['manager', 'admin'].includes(user?.role),
     logout,
     isAuthenticated: !!user,
+    isDemo: user?.isDemo === true,
     isAdmin: user?.role === 'admin',
     loading,
   };

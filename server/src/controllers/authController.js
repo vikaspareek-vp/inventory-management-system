@@ -2,8 +2,8 @@ import User from '../models/User.js';
 import Activity from '../models/Activity.js';
 import { generateToken } from '../utils/generateToken.js';
 
-const account = ({ _id, name, email, role, status, mustChangePassword, createdAt }) =>
-  ({ _id, name, email, role, status, mustChangePassword, createdAt });
+const account = ({ _id, name, email, role, status, isDemo, mustChangePassword, createdAt }) =>
+  ({ _id, name, email, role, status, isDemo, mustChangePassword, createdAt });
 
 export async function login(req, res) {
   const { email, password } = req.body;
@@ -47,11 +47,28 @@ export async function updateProfile(req, res) {
 }
 
 export async function listUsers(req, res) {
-  const users = await User.find({ status: { $ne: 'deleted' } }).sort({ name: 1 });
+  const filter = { status: { $ne: 'deleted' } };
+  if (req.user.isDemo) filter.isDemo = true;
+  const users = await User.find(filter).sort({ name: 1 });
   res.json({ data: users.map(account) });
 }
 
 export async function history(req, res) {
+  // Account history contains old emails and names. Only show events where
+  // both the subject and actor are public, without the free-form details.
+  if (req.user.isDemo) {
+    const ids = await User.distinct('_id', { isDemo: true });
+    const entries = await User.aggregate([
+      { $match: { isDemo: true } },
+      { $unwind: '$history' },
+      { $match: { 'history.actorId': { $in: ids } } },
+      { $project: { _id: '$history._id', at: '$history.at', action: '$history.action',
+        role: '$history.role', actor: '$history.actor', target: '$name' } }
+    ]);
+    const activity = await Activity.find({ actorId: { $in: ids } })
+      .select('at actor role action target').lean();
+    return res.json({ data: entries.concat(activity).sort((a, b) => b.at - a.at) });
+  }
   const entries = await User.aggregate([
     { $unwind: '$history' }, { $replaceRoot: { newRoot: '$history' } }
   ]);
@@ -84,7 +101,8 @@ export async function manage(req, res) {
   if (creating || action === 'reset') {
     if (!validPassword(password)) return invalid('Use at least 8 characters and up to 72 bytes');
     user.password = password;
-    user.mustChangePassword = true;
+    // A shared account cannot change a temporary password on first login.
+    user.mustChangePassword = !user.isDemo;
   }
   if (!creating) user.sessionVersion++;
   if (action === 'delete') user.status = 'deleted';

@@ -8,11 +8,11 @@ Anyone can try this personal project. Choose a role below and sign in with the l
 
 | Role | Gmail address | Password | What to try |
 | --- | --- | --- | --- |
-| Admin | `admin123@gmail.com` | `admin@123` | Manage accounts and delete products |
+| Admin | `admin123@gmail.com` | `admin@123` | View demo accounts and manage sample inventory |
 | Manager | `manager@gmail.com` | `manager@123` | Add products, edit categories and manage suppliers |
 | User (Staff) | `staff@gmail.com` | `staff@123` | View products and update stock |
 
-These accounts are shared. Please leave the passwords unchanged and use sample data only.
+These accounts share sample inventory. You can explore the controls, but demo users cannot change passwords, edit profiles or manage accounts. The demo Admin can view demo accounts and their public activity.
 
 ## 🚀 Features
 
@@ -92,6 +92,16 @@ node src/bootstrap.js owner@example.com "Project Owner"
 
 If an Admin already exists, skip the bootstrap command. Start the API in the same terminal. When you first sign in to the web app with a temporary password, you will be prompted to change it.
 
+#### Optional shared demo setup
+
+Keep your owner Admin private. For an existing demo database with a separate owner and three active shared accounts, run this once from `server/` using the corresponding emails in order. Verify the database and sign in as the owner first.
+
+```sh
+node src/configureDemo.js owner@example.org demo-admin@example.org demo-manager@example.org demo-staff@example.org
+```
+
+The setup checks all four roles in a MongoDB transaction, marks the three shared accounts as demos, clears their first-login password prompts and ends their existing sessions. It preserves passwords and leaves other accounts unchanged. Running it again with the same configuration leaves sessions intact. Never publish the owner credentials. Keep real inventory out of this database.
+
 ```sh
 npm run dev
 ```
@@ -126,7 +136,7 @@ Managers and admins can archive and restore products, categories and suppliers. 
 - Archived categories and suppliers remain visible on existing products. New assignments require an active record.
 - Only admins can permanently delete archived records. Inventory history blocks product deletion. Any product, including an archived one, blocks deletion of its category and supplier.
 
-To test these rules and rollback, set `MONGODB_TEST_URI` to a dedicated test replica set and run `node --test` from `server/`. The stock and archive suites create and drop temporary databases. They skip if the variable is unset.
+To test these rules and rollback, set `MONGODB_TEST_URI` to a dedicated test replica set and run `node --test` from `server/`. The stock, archive and demo suites create and drop temporary databases. They skip if the variable is unset.
 
 ## API reference
 
